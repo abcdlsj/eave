@@ -877,4 +877,54 @@ final class EaveCoreTests: XCTestCase {
             XCTAssertLessThanOrEqual(pitch, 25.0)
         }
     }
+
+    @MainActor
+    func testMenuBarSearchWindowSurfaceAndSpaceBehavior() throws {
+        let panel = MenuBarSearchWindow(contentRect: NSRect(x: 0, y: 0, width: 536, height: 396))
+        XCTAssertEqual(panel.animationBehavior, .none)
+        XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllSpaces))
+        XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        XCTAssertTrue(panel.collectionBehavior.contains(.transient))
+        XCTAssertTrue(panel.collectionBehavior.contains(.ignoresCycle))
+
+        let initialContent = try XCTUnwrap(panel.contentView)
+        XCTAssertTrue(initialContent.wantsLayer)
+        let initialLayer = try XCTUnwrap(initialContent.layer)
+        XCTAssertEqual(initialLayer.cornerRadius, 18, accuracy: 0.01)
+        XCTAssertTrue(initialLayer.masksToBounds)
+        XCTAssertEqual(initialLayer.cornerCurve, .continuous)
+
+        let replacement = NSView(frame: NSRect(x: 0, y: 0, width: 536, height: 396))
+        panel.contentView = replacement
+        XCTAssertTrue(replacement.wantsLayer)
+        let replacementLayer = try XCTUnwrap(replacement.layer)
+        XCTAssertEqual(replacementLayer.cornerRadius, 18, accuracy: 0.01)
+        XCTAssertTrue(replacementLayer.masksToBounds)
+        XCTAssertEqual(replacementLayer.cornerCurve, .continuous)
+    }
+
+    @MainActor
+    func testSecondRowBarPanelSurfaceAndAnimationBehavior() throws {
+        let panel = SecondRowBarPanel(contentRect: NSRect(x: 0, y: 0, width: 420, height: 72))
+        XCTAssertEqual(panel.animationBehavior, .none)
+        XCTAssertTrue(panel.collectionBehavior.contains(.canJoinAllSpaces))
+        XCTAssertTrue(panel.collectionBehavior.contains(.fullScreenAuxiliary))
+        XCTAssertTrue(panel.collectionBehavior.contains(.transient))
+        XCTAssertTrue(panel.collectionBehavior.contains(.ignoresCycle))
+
+        let initialContent = try XCTUnwrap(panel.contentView)
+        XCTAssertTrue(initialContent.wantsLayer)
+        let initialLayer = try XCTUnwrap(initialContent.layer)
+        XCTAssertEqual(initialLayer.cornerRadius, 14, accuracy: 0.01)
+        XCTAssertTrue(initialLayer.masksToBounds)
+        XCTAssertEqual(initialLayer.cornerCurve, .continuous)
+
+        let replacement = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 72))
+        panel.contentView = replacement
+        XCTAssertTrue(replacement.wantsLayer)
+        let replacementLayer = try XCTUnwrap(replacement.layer)
+        XCTAssertEqual(replacementLayer.cornerRadius, 14, accuracy: 0.01)
+        XCTAssertTrue(replacementLayer.masksToBounds)
+        XCTAssertEqual(replacementLayer.cornerCurve, .continuous)
+    }
 }

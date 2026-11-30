@@ -209,6 +209,12 @@ final class AppCoordinator {
             window.isReleasedWhenClosed = false
             window.appearance = settings.appearanceMode.nsAppearance
             window.center()
+            window.contentView = NSHostingView(
+                rootView: OnboardingView(coordinator: self) { [weak self] in
+                    self?.completeOnboardingAndClose()
+                }
+            )
+            TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
 
             let delegate = OnboardingWindowDelegate { [weak self] in
                 self?.handleOnboardingClosed()
@@ -216,22 +222,16 @@ final class AppCoordinator {
             window.delegate = delegate
             onboardingWindowDelegate = delegate
             onboardingWindow = window
+        } else if let window = onboardingWindow {
+            window.appearance = settings.appearanceMode.nsAppearance
+            TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
         }
 
-        if let window = onboardingWindow {
-            window.appearance = settings.appearanceMode.nsAppearance
-            window.contentView = NSHostingView(
-                rootView: OnboardingView(coordinator: self) { [weak self] in
-                    self?.completeOnboardingAndClose()
-                }
-            )
-            TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
-            window.makeKeyAndOrderFront(nil)
-            if #available(macOS 14.0, *) {
-                NSApp.activate()
-            } else {
-                NSApp.activate(ignoringOtherApps: true)
-            }
+        onboardingWindow?.makeKeyAndOrderFront(nil)
+        if #available(macOS 14.0, *) {
+            NSApp.activate()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
 

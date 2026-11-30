@@ -6,8 +6,17 @@ import SwiftUI
 /// Borderless, non-activating floating panel hosting Eave's Second-Row Menu Bar directly below the system menu bar.
 /// Uses native WindowServer shadow (`hasShadow = true`) and hardware `alphaValue` fade for 120fps ProMotion smoothness.
 final class SecondRowBarPanel: NSPanel {
+    static let cornerRadius: CGFloat = 14
+
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
+
+    override var contentView: NSView? {
+        didSet {
+            applyContentCornerMask()
+            invalidateShadow()
+        }
+    }
 
     /// When true (single-row horizontal layout), plain vertical mouse-wheel scrolling is remapped
     /// to horizontal scrolling so overflowing icons are reachable without Shift or a trackpad.
@@ -55,6 +64,16 @@ final class SecondRowBarPanel: NSPanel {
         isMovable = false
         hidesOnDeactivate = false
         animationBehavior = .none
+        applyContentCornerMask()
+        invalidateShadow()
+    }
+
+    private func applyContentCornerMask() {
+        guard let view = contentView else { return }
+        view.wantsLayer = true
+        view.layer?.cornerRadius = Self.cornerRadius
+        view.layer?.masksToBounds = true
+        view.layer?.cornerCurve = .continuous
     }
 }
 
@@ -173,8 +192,9 @@ final class SecondRowBarController {
         let hostPanel = ensurePanel(initialFrame: targetFrame)
         hostPanel.ignoresMouseEvents = false
         hostPanel.mapsVerticalScrollToHorizontal = layoutMode == .horizontalScroll
-        if hostPanel.frame != targetFrame {
+        if !Self.framesMatch(hostPanel.frame, targetFrame) {
             hostPanel.setFrame(targetFrame, display: false)
+            hostPanel.invalidateShadow()
         }
 
         let wasVisible = isVisible
@@ -192,8 +212,12 @@ final class SecondRowBarController {
                 hostPanel.animator().alphaValue = 1
             }
         } else {
-            hostPanel.alphaValue = 1
-            hostPanel.orderFrontRegardless()
+            if hostPanel.alphaValue < 1 {
+                hostPanel.alphaValue = 1
+            }
+            if !hostPanel.isVisible {
+                hostPanel.orderFrontRegardless()
+            }
         }
     }
 
@@ -221,8 +245,9 @@ final class SecondRowBarController {
         let screen = resolveScreen(for: self.lastAnchorFrame)
         self.maxContentWidth = resolvedMaxContentWidth(for: screen)
         let updatedFrame = computePanelFrame(anchorFrame: self.lastAnchorFrame, screen: screen)
-        if panel.frame != updatedFrame {
+        if !Self.framesMatch(panel.frame, updatedFrame) {
             panel.setFrame(updatedFrame, display: false)
+            panel.invalidateShadow()
         }
     }
 
@@ -308,6 +333,13 @@ final class SecondRowBarController {
         created.contentView = hosting
         panel = created
         return created
+    }
+
+    private static func framesMatch(_ lhs: CGRect, _ rhs: CGRect, tolerance: CGFloat = 0.5) -> Bool {
+        abs(lhs.origin.x - rhs.origin.x) <= tolerance
+            && abs(lhs.origin.y - rhs.origin.y) <= tolerance
+            && abs(lhs.size.width - rhs.size.width) <= tolerance
+            && abs(lhs.size.height - rhs.size.height) <= tolerance
     }
 
     private func resolvedMaxContentWidth(for screen: NSScreen?) -> CGFloat {

@@ -59,8 +59,11 @@ final class NotchPanelController {
         hosting.autoresizingMask = [.width, .height]
         panel.contentView = hosting
 
+        isFullScreenSuppressed = NotchGeometryResolver.isFullScreenActive(on: NotchGeometryResolver.preferredScreen())
         observeDisplayAndSpaceChanges()
-        panel.orderFrontRegardless()
+        if !isFullScreenSuppressed {
+            panel.orderFrontRegardless()
+        }
         updateMouseInteractivity()
     }
 
@@ -81,7 +84,9 @@ final class NotchPanelController {
         let updated = NotchGeometryResolver.currentGeometry()
         geometry = updated
         let frame = Self.panelFrame(for: updated)
-        panel.setFrame(frame, display: true)
+        if !Self.framesMatch(panel.frame, frame) {
+            panel.setFrame(frame, display: true)
+        }
         let wasSuppressed = isFullScreenSuppressed
         isFullScreenSuppressed = NotchGeometryResolver.isFullScreenActive(on: NotchGeometryResolver.preferredScreen())
         if isFullScreenSuppressed != wasSuppressed {
@@ -156,6 +161,13 @@ final class NotchPanelController {
     }
 
     // MARK: - Frame Calculations
+
+    private static func framesMatch(_ lhs: NSRect, _ rhs: NSRect, tolerance: CGFloat = 0.5) -> Bool {
+        abs(lhs.origin.x - rhs.origin.x) <= tolerance
+            && abs(lhs.origin.y - rhs.origin.y) <= tolerance
+            && abs(lhs.size.width - rhs.size.width) <= tolerance
+            && abs(lhs.size.height - rhs.size.height) <= tolerance
+    }
 
     private static func panelFrame(for geometry: NotchGeometry) -> NSRect {
         let topY = geometry.isPhysicalNotch

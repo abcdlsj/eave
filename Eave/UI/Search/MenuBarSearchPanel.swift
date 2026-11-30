@@ -6,8 +6,17 @@ import SwiftUI
 /// Key-capable floating search panel (Raycast / Spotlight monochrome studio style)
 /// for instant keyboard access to any menu bar item.
 final class MenuBarSearchWindow: NSPanel {
+    static let cornerRadius: CGFloat = 18
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override var contentView: NSView? {
+        didSet {
+            applyContentCornerMask()
+            invalidateShadow()
+        }
+    }
 
     init(contentRect: NSRect) {
         super.init(
@@ -17,11 +26,22 @@ final class MenuBarSearchWindow: NSPanel {
             defer: false
         )
         level = .floating
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = true
         isMovableByWindowBackground = true
+        animationBehavior = .none
+        applyContentCornerMask()
+        invalidateShadow()
+    }
+
+    private func applyContentCornerMask() {
+        guard let view = contentView else { return }
+        view.wantsLayer = true
+        view.layer?.cornerRadius = Self.cornerRadius
+        view.layer?.masksToBounds = true
+        view.layer?.cornerCurve = .continuous
     }
 }
 
@@ -52,9 +72,10 @@ enum SearchSectionFilter: String, CaseIterable, Identifiable {
 @MainActor
 @Observable
 final class MenuBarSearchController: NSObject, NSWindowDelegate {
+    private static let panelSize = NSSize(width: 536, height: 396)
+
     private var panel: MenuBarSearchWindow?
     private var keyMonitor: Any?
-    private var closeTask: Task<Void, Never>?
     /// App that was frontmost before the panel opened; re-activated when the panel is dismissed without a selection.
     @ObservationIgnored private var previousFrontmostApp: NSRunningApplication?
     /// Last pointer location that produced a hover selection, used to ignore hover events caused by
@@ -71,7 +92,6 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
     var allItems: [MenuBarItemInfo] = []
     var selectedIndex: Int = 0
     private(set) var isVisible: Bool = false
-    private(set) var isPresented: Bool = false
     private(set) var isRefreshing: Bool = false
     private(set) var hasAccessibilityPermission: Bool = true
 
@@ -103,9 +123,6 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
     }
 
     func open(initialItems: [MenuBarItemInfo] = []) {
-        closeTask?.cancel()
-        closeTask = nil
-
         if !initialItems.isEmpty {
             allItems = initialItems
         }
@@ -113,7 +130,6 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
         sectionFilter = .all
         selectedIndex = 0
         isVisible = true
-        isPresented = false
         hasAccessibilityPermission = AXIsProcessTrusted()
         lastHoverMouseLocation = NSEvent.mouseLocation
 
@@ -121,7 +137,7 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
         previousFrontmostApp = frontmost?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : frontmost
 
         if panel == nil {
-            let rect = NSRect(x: 0, y: 0, width: 556, height: 416)
+            let rect = NSRect(origin: .zero, size: Self.panelSize)
             let window = MenuBarSearchWindow(contentRect: rect)
             window.appearance = appearanceMode.nsAppearance
             window.delegate = self
@@ -133,21 +149,24 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
         let mouse = NSEvent.mouseLocation
         let mouseScreen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }
         if let panel, let screen = mouseScreen ?? NotchGeometryResolver.preferredScreen() ?? NSScreen.main {
-            let x = screen.frame.midX - panel.frame.width / 2
-            let y = screen.frame.maxY - panel.frame.height - 135
-            panel.setFrameOrigin(NSPoint(x: x, y: y))
+            let targetOrigin = NSPoint(
+                x: round(screen.frame.midX - panel.frame.width / 2),
+                y: round(screen.frame.maxY - panel.frame.height - 135)
+            )
+            if abs(panel.frame.origin.x - targetOrigin.x) > 0.5
+                || abs(panel.frame.origin.y - targetOrigin.y) > 0.5 {
+                panel.setFrameOrigin(targetOrigin)
+            }
+            panel.orderFrontRegardless()
             panel.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
+            if #available(macOS 14.0, *) {
+                NSApp.activate()
+            } else {
+                NSApp.activate(ignoringOtherApps: true)
+            }
         }
 
         installKeyMonitor()
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.isVisible else { return }
-            withAnimation(.spring(response: 0.24, dampingFraction: 0.84)) {
-                self.isPresented = true
-            }
-        }
 
         isRefreshing = true
         Task {
@@ -163,6 +182,12 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
     func close(restoringFocus: Bool = false) {
         guard isVisible else { return }
         isVisible = false
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
+        panel?.orderOut(nil)
+
         let appToRestore = previousFrontmostApp
         previousFrontmostApp = nil
         if restoringFocus, NSApp.isActive, let appToRestore, !appToRestore.isTerminated {
@@ -170,21 +195,6 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
                 NSApp.yieldActivation(to: appToRestore)
             }
             appToRestore.activate()
-        }
-        if let monitor = keyMonitor {
-            NSEvent.removeMonitor(monitor)
-            keyMonitor = nil
-        }
-
-        withAnimation(.easeOut(duration: 0.12)) {
-            isPresented = false
-        }
-
-        closeTask?.cancel()
-        closeTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 130_000_000)
-            guard !Task.isCancelled, let self, !self.isVisible else { return }
-            self.panel?.orderOut(nil)
         }
     }
 
@@ -395,12 +405,8 @@ struct MenuBarSearchView: View {
             .padding(.vertical, 9)
         }
         .frame(width: 536, height: 396)
-        .eaveGlassSurface(cornerRadius: 18)
+        .eaveGlassSurface(cornerRadius: MenuBarSearchWindow.cornerRadius)
         .preferredColorScheme(controller.appearanceMode.colorScheme)
-        .scaleEffect(controller.isPresented ? 1.0 : 0.965)
-        .offset(y: controller.isPresented ? 0 : -6)
-        .opacity(controller.isPresented ? 1.0 : 0.0)
-        .frame(width: 556, height: 416)
         .onAppear {
             isFieldFocused = true
         }
