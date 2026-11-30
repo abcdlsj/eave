@@ -225,6 +225,7 @@ final class AppCoordinator {
                     self?.completeOnboardingAndClose()
                 }
             )
+            TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
             window.makeKeyAndOrderFront(nil)
             if #available(macOS 14.0, *) {
                 NSApp.activate()
@@ -266,9 +267,13 @@ final class AppCoordinator {
             window.appearance = settings.appearanceMode.nsAppearance
             window.center()
             window.contentView = NSHostingView(rootView: SettingsView(coordinator: self))
+            TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
             settingsWindow = window
         } else {
             settingsWindow?.appearance = settings.appearanceMode.nsAppearance
+            if let window = settingsWindow {
+                TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
+            }
         }
 
         settingsWindow?.makeKeyAndOrderFront(nil)

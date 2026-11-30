@@ -27,6 +27,7 @@
 		64B41A88679E38675A322605 /* NotchContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 549B9761D5E0153204342BE8 /* NotchContainerView.swift */; };
 		66DF7BB162833938A8B03784 /* MenuBarEventMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 125C51984B34DA1566E3D7FD /* MenuBarEventMonitor.swift */; };
 		8850C7DDDD6C4087F53F0B8D /* AutoUpdaterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92812A82DBA46E2DF1F4F35D /* AutoUpdaterTests.swift */; };
+		8F03E8E675D1783689F5664B /* TrafficLightKeeper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8912ECD22E5869AF8CB110D1 /* TrafficLightKeeper.swift */; };
 		9054E703F77FF4F1D565C2C1 /* SecondRowBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0286D2F0068C12FE60C8F280 /* SecondRowBarView.swift */; };
 		92A5A91616C1A1784F2B7B39 /* NotchModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE533D6DEB6C9E120B0F643E /* NotchModels.swift */; };
 		9BFC462D393C40286D9BADF8 /* AppIconService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FB4CF49C7AC84E5B676C2A3 /* AppIconService.swift */; };
@@ -74,6 +75,7 @@
 		5DF8AB0AC10581DC5D617E5C /* NotchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchBridge.swift; sourceTree = "<group>"; };
 		65C078762E103E936EA304CE /* EaveApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EaveApp.swift; sourceTree = "<group>"; };
 		7BFF31D6ECADB9071B56A235 /* MenuBarManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarManager.swift; sourceTree = "<group>"; };
+		8912ECD22E5869AF8CB110D1 /* TrafficLightKeeper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficLightKeeper.swift; sourceTree = "<group>"; };
 		8D9896D4C9DB2E80CB240563 /* EaveSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EaveSettings.swift; sourceTree = "<group>"; };
 		8F47743A732D02C813720F31 /* NotchPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchPanelController.swift; sourceTree = "<group>"; };
 		8FB4CF49C7AC84E5B676C2A3 /* AppIconService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconService.swift; sourceTree = "<group>"; };
@@ -280,6 +282,7 @@
 			children = (
 				3EBDA3A35D04D8F9A2D47592 /* AppCoordinator.swift */,
 				65C078762E103E936EA304CE /* EaveApp.swift */,
+				8912ECD22E5869AF8CB110D1 /* TrafficLightKeeper.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -439,6 +442,7 @@
 				9054E703F77FF4F1D565C2C1 /* SecondRowBarView.swift in Sources */,
 				22A64680ED51B7BDE59DBBFC /* SettingsView.swift in Sources */,
 				5C6E2014D2EE92D44575AA55 /* SignalHub.swift in Sources */,
+				8F03E8E675D1783689F5664B /* TrafficLightKeeper.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

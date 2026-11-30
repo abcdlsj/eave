@@ -838,4 +838,43 @@ final class EaveCoreTests: XCTestCase {
             menuBarHeight: menuBarHeight
         ))
     }
+
+    @MainActor
+    func testTrafficLightKeeperAlignsSettingsAndOnboardingWindows() {
+        let windows: [(NSWindow.StyleMask, NSSize)] = [
+            ([.titled, .closable, .miniaturizable, .fullSizeContentView], NSSize(width: 720, height: 540)),
+            ([.titled, .closable, .fullSizeContentView], NSSize(width: 580, height: 484)),
+        ]
+
+        for (mask, size) in windows {
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: size),
+                styleMask: mask,
+                backing: .buffered,
+                defer: false
+            )
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.layoutIfNeeded()
+
+            XCTAssertTrue(TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14))
+
+            let closeBtn = try! XCTUnwrap(window.standardWindowButton(.closeButton))
+            let miniBtn = try! XCTUnwrap(window.standardWindowButton(.miniaturizeButton))
+            let container = try! XCTUnwrap(closeBtn.superview?.superview)
+            let themeFrame = try! XCTUnwrap(container.superview)
+
+            let topGap = themeFrame.bounds.height - (container.frame.origin.y + container.frame.height)
+            XCTAssertEqual(topGap, 0, accuracy: 0.5)
+
+            let btnInWin = closeBtn.convert(closeBtn.bounds, to: nil)
+            let centerY = window.frame.height - (btnInWin.origin.y + btnInWin.height / 2.0)
+            XCTAssertEqual(centerY, 18.0, accuracy: 0.5)
+            XCTAssertEqual(btnInWin.origin.x, 14.0, accuracy: 0.5)
+
+            let pitch = miniBtn.frame.origin.x - closeBtn.frame.origin.x
+            XCTAssertGreaterThanOrEqual(pitch, 19.0)
+            XCTAssertLessThanOrEqual(pitch, 25.0)
+        }
+    }
 }
