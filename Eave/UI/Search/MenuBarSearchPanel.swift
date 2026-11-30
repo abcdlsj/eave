@@ -166,6 +166,9 @@ final class MenuBarSearchController: NSObject, NSWindowDelegate {
         let appToRestore = previousFrontmostApp
         previousFrontmostApp = nil
         if restoringFocus, NSApp.isActive, let appToRestore, !appToRestore.isTerminated {
+            if #available(macOS 14.0, *) {
+                NSApp.yieldActivation(to: appToRestore)
+            }
             appToRestore.activate()
         }
         if let monitor = keyMonitor {
