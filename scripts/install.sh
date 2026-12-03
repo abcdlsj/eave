@@ -8,27 +8,30 @@ APP_NAME="Eave"
 DEST_APP="/Applications/${APP_NAME}.app"
 BUILT_APP="build/Build/Products/Release/${APP_NAME}.app"
 ENTITLEMENTS="Eave/Resources/Eave.entitlements"
-DEFAULT_LOCAL_CERT="abcdlsj Local Dev"
+KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
 
+# Resolve a local code-signing identity without committing any identity name.
+# Order: EAVE_SIGN_IDENTITY -> MACOS_SIGN_IDENTITY -> APPLE_SIGNING_IDENTITY ->
+# ~/.config/macos-codesign/identity (written by abcdlsj/macos-codesign install.sh)
+# -> ad-hoc "-". CI and fresh clones therefore stay ad-hoc.
 resolve_sign_identity() {
-    if [[ -n "${EAVE_SIGN_IDENTITY:-}" ]]; then
-        echo "$EAVE_SIGN_IDENTITY"
+    local cand="${EAVE_SIGN_IDENTITY:-${MACOS_SIGN_IDENTITY:-${APPLE_SIGNING_IDENTITY:-}}}"
+    if [[ -z "$cand" && -f "${HOME}/.config/macos-codesign/identity" ]]; then
+        cand="$(sed -n '1p' "${HOME}/.config/macos-codesign/identity" | sed 's/\r$//')"
+    fi
+    if [[ -n "$cand" ]] && security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null | grep -Fq "\"${cand}\""; then
+        echo "$cand"
         return
     fi
-
-    if security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"${DEFAULT_LOCAL_CERT}\""; then
-        echo "$DEFAULT_LOCAL_CERT"
-        return
-    fi
-
     echo "-"
 }
 
 SIGN_IDENTITY="$(resolve_sign_identity)"
 echo "==> Building ${APP_NAME} (Release, arm64)..."
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
-    echo "⚠️  No stable local certificate found (looked for \"${DEFAULT_LOCAL_CERT}\"). Falling back to ad-hoc signing."
-    echo "    macOS Accessibility permission may reset across rebuilds. Set EAVE_SIGN_IDENTITY to use a stable cert."
+    echo "⚠️  No local codesigning identity found. Falling back to ad-hoc signing."
+    echo "    macOS Accessibility permission may reset across rebuilds. Run install.sh from"
+    echo "    abcdlsj/macos-codesign (or set EAVE_SIGN_IDENTITY) to use a stable cert."
 else
     echo "==> Using stable signing identity: ${SIGN_IDENTITY}"
 fi
