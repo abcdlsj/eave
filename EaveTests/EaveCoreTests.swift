@@ -1,6 +1,7 @@
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
+import ServiceManagement
 import XCTest
 @testable import Eave
 
@@ -926,5 +927,115 @@ final class EaveCoreTests: XCTestCase {
         XCTAssertEqual(replacementLayer.cornerRadius, 14, accuracy: 0.01)
         XCTAssertTrue(replacementLayer.masksToBounds)
         XCTAssertEqual(replacementLayer.cornerCurve, .continuous)
+    }
+
+    // MARK: - LaunchAtLoginService Tests
+
+    private final class MockLaunchAtLoginBackend: LaunchAtLoginBackend {
+        enum StubError: LocalizedError {
+            case registerFailed
+            case unregisterFailed
+
+            var errorDescription: String? {
+                switch self {
+                case .registerFailed: "Registration denied"
+                case .unregisterFailed: "Unregistration denied"
+                }
+            }
+        }
+
+        var status: SMAppService.Status
+        var registerError: Error?
+        var unregisterError: Error?
+        var statusAfterRegister: SMAppService.Status = .enabled
+        var statusAfterUnregister: SMAppService.Status = .notRegistered
+        private(set) var registerCalls = 0
+        private(set) var unregisterCalls = 0
+        private(set) var openSettingsCalls = 0
+
+        init(status: SMAppService.Status = .notRegistered) {
+            self.status = status
+        }
+
+        func register() throws {
+            registerCalls += 1
+            if let registerError { throw registerError }
+            status = statusAfterRegister
+        }
+
+        func unregister() throws {
+            unregisterCalls += 1
+            if let unregisterError { throw unregisterError }
+            status = statusAfterUnregister
+        }
+
+        func openSystemSettingsLoginItems() {
+            openSettingsCalls += 1
+        }
+    }
+
+    @MainActor
+    func testLaunchAtLoginRegisterAndUnregisterSuccess() {
+        let backend = MockLaunchAtLoginBackend(status: .notRegistered)
+        let service = LaunchAtLoginService(backend: backend)
+
+        XCTAssertFalse(service.isEnabled)
+        XCTAssertFalse(service.requiresApproval)
+        XCTAssertNil(service.lastError)
+
+        service.setEnabled(true)
+        XCTAssertEqual(backend.registerCalls, 1)
+        XCTAssertTrue(service.isEnabled)
+        XCTAssertFalse(service.requiresApproval)
+        XCTAssertNil(service.lastError)
+
+        service.setEnabled(false)
+        XCTAssertEqual(backend.unregisterCalls, 1)
+        XCTAssertFalse(service.isEnabled)
+        XCTAssertFalse(service.requiresApproval)
+        XCTAssertNil(service.lastError)
+    }
+
+    @MainActor
+    func testLaunchAtLoginRollsBackStateOnFailure() {
+        let backend = MockLaunchAtLoginBackend(status: .notRegistered)
+        backend.registerError = MockLaunchAtLoginBackend.StubError.registerFailed
+        let service = LaunchAtLoginService(backend: backend)
+
+        service.setEnabled(true)
+        XCTAssertFalse(service.isEnabled)
+        XCTAssertEqual(service.lastError, "Registration denied")
+
+        backend.registerError = nil
+        backend.status = .enabled
+        service.refresh()
+        XCTAssertTrue(service.isEnabled)
+        XCTAssertNil(service.lastError)
+
+        backend.unregisterError = MockLaunchAtLoginBackend.StubError.unregisterFailed
+        service.setEnabled(false)
+        XCTAssertTrue(service.isEnabled)
+        XCTAssertEqual(service.lastError, "Unregistration denied")
+    }
+
+    @MainActor
+    func testLaunchAtLoginRequiresApprovalAndRefreshSync() {
+        let backend = MockLaunchAtLoginBackend(status: .notRegistered)
+        backend.statusAfterRegister = .requiresApproval
+        let service = LaunchAtLoginService(backend: backend)
+
+        service.setEnabled(true)
+        XCTAssertFalse(service.isEnabled)
+        XCTAssertTrue(service.requiresApproval)
+        XCTAssertNil(service.lastError)
+
+        service.openLoginItemsSettings()
+        XCTAssertEqual(backend.openSettingsCalls, 1)
+
+        // User approves in System Settings and returns to Eave.
+        backend.status = .enabled
+        service.refresh()
+        XCTAssertTrue(service.isEnabled)
+        XCTAssertFalse(service.requiresApproval)
     }
 }

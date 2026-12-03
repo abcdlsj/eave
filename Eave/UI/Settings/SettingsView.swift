@@ -303,6 +303,7 @@ private struct GeneralSettingsTab: View {
         }
         .onAppear {
             coordinator.permissions.refresh()
+            coordinator.launchAtLogin.refresh()
         }
     }
 
@@ -333,7 +334,24 @@ private struct GeneralSettingsTab: View {
                 )
             )
 
-            if let error = coordinator.launchAtLogin.lastError {
+            if coordinator.launchAtLogin.requiresApproval {
+                HStack(alignment: .center, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                    Text("Approval required in System Settings → General → Login Items.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 6)
+                    Button("Open Login Items") {
+                        coordinator.launchAtLogin.openLoginItemsSettings()
+                    }
+                    .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 10)
+            } else if let error = coordinator.launchAtLogin.lastError {
                 HStack(alignment: .top, spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 10.5))

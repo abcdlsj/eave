@@ -634,6 +634,7 @@ final class AppCoordinator {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.permissions.refresh()
+                self?.launchAtLogin.refresh()
             }
         }
     }
