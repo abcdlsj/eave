@@ -266,6 +266,8 @@ private struct EaveProminentButtonBody: View {
         configuration.label
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(labelColor)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(
@@ -319,6 +321,8 @@ private struct EaveSecondaryButtonBody: View {
         configuration.label
             .font(.system(size: compact ? 11.5 : 12, weight: .regular))
             .foregroundStyle(.primary.opacity(isEnabled ? (isHovered ? 1.0 : 0.86) : 0.35))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, compact ? 9.5 : 11.5)
             .padding(.vertical, compact ? 4.5 : 6)
             .background(
@@ -354,24 +358,29 @@ struct EaveKeycap: View {
 
     var body: some View {
         let isIncreased = contrast == .increased
+        let textColor: Color = isDarkSurface
+            ? Color.white.opacity(isIncreased ? 0.92 : 0.76)
+            : Color.primary.opacity(isIncreased ? 0.90 : 0.72)
+        let bgColor: Color = isDarkSurface ? Color.white.opacity(0.09) : Color.primary.opacity(0.055)
+        let borderColor: Color = isDarkSurface
+            ? Color.white.opacity(isIncreased ? 0.32 : 0.14)
+            : Color.primary.opacity(isIncreased ? 0.30 : 0.12)
+
         Text(label)
             .font(.system(size: fontSize, weight: .medium, design: .rounded))
-            .foregroundStyle(isDarkSurface ? Color.white.opacity(isIncreased ? 0.92 : 0.76) : Color.primary.opacity(isIncreased ? 0.90 : 0.72))
+            .foregroundStyle(textColor)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, horizontalPadding)
             .padding(.vertical, verticalPadding)
             .frame(minWidth: fontSize * 1.85)
             .background(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isDarkSurface ? Color.white.opacity(0.09) : Color.primary.opacity(0.055))
+                    .fill(bgColor)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .strokeBorder(
-                        isDarkSurface
-                            ? Color.white.opacity(isIncreased ? 0.32 : 0.14)
-                            : Color.primary.opacity(isIncreased ? 0.30 : 0.12),
-                        lineWidth: hairline
-                    )
+                    .strokeBorder(borderColor, lineWidth: hairline)
             )
     }
 }
@@ -534,6 +543,8 @@ struct EaveSegmentedControl<Selection: Hashable>: View {
                     Text(item.title)
                         .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
                         .foregroundStyle(isSelected ? .primary : .secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4.5)
                         .background(
@@ -570,6 +581,7 @@ struct EaveSegmentedControl<Selection: Hashable>: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
         )
+        .fixedSize()
     }
 }
 
@@ -663,14 +675,18 @@ struct EaveSettingsSliderRow<Accessory: View>: View {
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .padding(.horizontal, 7.5)
                     .padding(.vertical, 2.5)
                     .background(
                         Capsule()
                             .fill(EavePalette.pillFill(colorScheme))
                     )
+                    .layoutPriority(1)
 
                 accessory()
+                    .fixedSize()
             }
 
             Slider(value: $value, in: range, step: step) {

@@ -47,11 +47,16 @@ struct SettingsView: View {
         }
     }
 
+    /// Clean marketing version (e.g. "0.4.0") for compact UI slots like the sidebar.
+    static var marketingVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    }
+
     /// Marketing version for tagged builds ("0.4.0"); local builds past a tag show the exact
     /// `git describe` revision ("0.4.0-2-g1a2b3c4") so testers know what they're running.
     static var appVersion: String {
         let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String ?? "—"
+        let version = marketingVersion
         let revision = (info["EaveBuildRevision"] as? String ?? "").trimmingCharacters(in: .whitespaces)
         guard !revision.isEmpty else { return version }
         let trimmed = revision.hasPrefix("v") ? String(revision.dropFirst()) : revision
@@ -77,7 +82,8 @@ struct SettingsView: View {
                 ScrollView {
                     detailPane
                         .padding(.horizontal, 26)
-                        .padding(.vertical, 24)
+                        .padding(.top, 22)
+                        .padding(.bottom, 22)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id(selectedTab)
                         .transition(.opacity)
@@ -89,13 +95,15 @@ struct SettingsView: View {
                     .overlay(alignment: .topLeading) {
                         detailPane
                             .padding(.horizontal, 26)
-                            .padding(.vertical, 24)
+                            .padding(.top, 22)
+                            .padding(.bottom, 22)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .clipped()
                     .id(selectedTab)
             }
         }
+        .ignoresSafeArea(.container, edges: .top)
         .frame(width: 740, height: 540)
         .preferredColorScheme(coordinator.settings.appearanceMode.colorScheme)
     }
@@ -116,7 +124,7 @@ struct SettingsView: View {
                     Text("Eave")
                         .font(.system(size: 14, weight: .semibold))
                         .tracking(-0.2)
-                    Text("v\(SettingsView.appVersion)")
+                    Text("v\(SettingsView.marketingVersion)")
                         .font(.system(size: 10.5, weight: .regular))
                         .monospacedDigit()
                         .foregroundStyle(.tertiary)
@@ -124,7 +132,7 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 38)
+            .padding(.top, 42)
             .padding(.bottom, 18)
 
             VStack(spacing: 2) {
@@ -161,9 +169,11 @@ struct SettingsView: View {
                         Text(coordinator.permissions.hasAccessibility ? "Accessibility On" : "Grant Accessibility")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.86))
+                            .lineLimit(1)
                         Text(coordinator.permissions.hasAccessibility ? "All signals active" : "Required for badges & clicks")
                             .font(.system(size: 10))
                             .foregroundStyle(.tertiary)
+                            .lineLimit(1)
                     }
 
                     Spacer(minLength: 2)
@@ -321,7 +331,7 @@ private struct RestoreDefaultsButton: View {
             HStack(spacing: 5) {
                 Image(systemName: restored ? "checkmark" : "arrow.counterclockwise")
                     .font(.system(size: 10, weight: .medium))
-                Text(restored ? "Defaults Restored" : title)
+                Text(restored ? "Restored" : title)
             }
         }
         .buttonStyle(EaveSecondaryButtonStyle(compact: true))
@@ -399,7 +409,7 @@ private struct GeneralSettingsTab: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
-                    Button("Open Login Items") {
+                    Button("Login Items") {
                         coordinator.launchAtLogin.openLoginItemsSettings()
                     }
                     .buttonStyle(EaveSecondaryButtonStyle(compact: true))
@@ -441,6 +451,8 @@ private struct GeneralSettingsTab: View {
                             Text(coordinator.permissions.hasAccessibility ? "Granted" : "Not Granted")
                                 .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
@@ -491,7 +503,7 @@ private struct GeneralSettingsTab: View {
 
                 Spacer(minLength: 8)
 
-                Button("Open Guide") {
+                Button("Open") {
                     coordinator.openOnboardingWindow()
                 }
                 .buttonStyle(EaveSecondaryButtonStyle(compact: true))
@@ -528,7 +540,10 @@ private struct GeneralSettingsTab: View {
                     Text("Version \(SettingsView.appVersion)")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
                         .textSelection(.enabled)
+                        .help("Version \(SettingsView.appVersion)")
                 }
 
                 Spacer(minLength: 8)
@@ -551,6 +566,8 @@ private struct GeneralSettingsTab: View {
                     .help("Open github.com/abcdlsj/eave")
                     .accessibilityLabel("Open Eave on GitHub")
                 }
+                .fixedSize()
+                .layoutPriority(1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -586,7 +603,7 @@ private struct GeneralSettingsTab: View {
             }
             .buttonStyle(EaveProminentButtonStyle())
         case .downloading:
-            Button("Downloading \(updateStatus.progress)%") {}
+            Button("Downloading…") {}
                 .buttonStyle(EaveSecondaryButtonStyle(compact: true))
                 .disabled(true)
         case .verifying:
@@ -594,7 +611,7 @@ private struct GeneralSettingsTab: View {
                 .buttonStyle(EaveSecondaryButtonStyle(compact: true))
                 .disabled(true)
         case .readyToRestart:
-            Button("Restart to v\(updateStatus.latest ?? "")") {
+            Button("Restart") {
                 coordinator.autoUpdater.commitRestart()
             }
             .buttonStyle(EaveProminentButtonStyle())
@@ -603,7 +620,7 @@ private struct GeneralSettingsTab: View {
                 .buttonStyle(EaveSecondaryButtonStyle(compact: true))
                 .disabled(true)
         case .idle, .error:
-            Button("Check for Updates") {
+            Button("Check Updates") {
                 coordinator.autoUpdater.checkForUpdatesManually()
             }
             .buttonStyle(EaveSecondaryButtonStyle(compact: true))
@@ -733,6 +750,8 @@ private struct UpdatePill: View {
                         Text("v\(latest) available")
                             .font(.system(size: 10.5, weight: .medium))
                             .foregroundStyle(.primary.opacity(0.84))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                     }
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
@@ -773,6 +792,8 @@ private struct UpdatePill: View {
                 .font(.system(size: 10.5, weight: .medium))
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 2)
@@ -971,6 +992,8 @@ private struct MenuBarSettingsTab: View {
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, 7.5)
                         .padding(.vertical, 2.5)
                         .background(Capsule().fill(EavePalette.pillFill(colorScheme)))
@@ -1033,12 +1056,12 @@ private struct MenuBarSettingsTab: View {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 10, weight: .semibold))
                             }
-                            Text(appliedFeedback ? "Applied" : "Apply Spacing")
+                            Text(appliedFeedback ? "Applied" : "Apply")
                         }
                     }
                     .buttonStyle(EaveProminentButtonStyle(isConfirmed: appliedFeedback))
 
-                    Button("Reset Default") {
+                    Button("Reset") {
                         coordinator.spacingManager.resetToSystemDefault()
                         withAnimation(EaveMotion.microSpring) {
                             spacingValue = 10
@@ -1343,7 +1366,7 @@ private struct NotchSettingsTab: View {
 
                     Spacer()
 
-                    Button("Preview in Notch") {
+                    Button("Preview") {
                         triggerSelectedNotchPreview()
                     }
                     .buttonStyle(EaveProminentButtonStyle())
@@ -1600,6 +1623,8 @@ private struct NotchSettingsTab: View {
                             Text("eave://notify")
                                 .font(.system(size: 10.5, design: .monospaced))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                                 .padding(.horizontal, 6.5)
                                 .padding(.vertical, 1.5)
                                 .background(Capsule().fill(EavePalette.pillFill(colorScheme)))
@@ -1798,9 +1823,12 @@ private struct WatchedAppRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(appName)
                     .font(.system(size: 12.5, weight: .regular))
+                    .lineLimit(1)
                 Text(bundleID)
                     .font(.system(size: 10.5, design: .monospaced))
                     .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             }
 
             Spacer()
@@ -1931,7 +1959,7 @@ private struct ShortcutsSettingsTab: View {
             }
 
             HStack {
-                RestoreDefaultsButton(title: "Restore Default Shortcuts") {
+                RestoreDefaultsButton(title: "Restore Defaults") {
                     coordinator.settings.resetHotKeys()
                     coordinator.hotKeyManager.register(settings: coordinator.settings)
                     errors.removeAll()
