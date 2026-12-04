@@ -19,7 +19,27 @@ if [[ -z "$VERSION" ]]; then
 fi
 VERSION="${VERSION#v}"
 
-IDENTITY="${EAVE_SIGN_IDENTITY:--}"
+# Resolve a local code-signing identity without committing any identity name.
+# Order: EAVE_SIGN_IDENTITY -> MACOS_SIGN_IDENTITY -> APPLE_SIGNING_IDENTITY ->
+# ~/.config/macos-codesign/identity (written by abcdlsj/macos-codesign install.sh)
+# -> ad-hoc "-". CI and fresh clones therefore stay ad-hoc.
+KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
+resolve_sign_identity() {
+    local cand="${EAVE_SIGN_IDENTITY:-${MACOS_SIGN_IDENTITY:-${APPLE_SIGNING_IDENTITY:-}}}"
+    if [[ -z "$cand" && -f "${HOME}/.config/macos-codesign/identity" ]]; then
+        cand="$(sed -n '1p' "${HOME}/.config/macos-codesign/identity" | sed 's/\r$//')"
+    fi
+    if [[ "$cand" == "-" ]]; then
+        echo "-"
+        return 0
+    fi
+    if [[ -n "$cand" ]] && security find-identity -v -p codesigning "$KEYCHAIN" 2>/dev/null | grep -Fq "\"${cand}\""; then
+        echo "$cand"
+        return 0
+    fi
+    echo "-"
+}
+IDENTITY="$(resolve_sign_identity)"
 BUILD_NUMBER="${EAVE_BUILD_NUMBER:-$(date -u +%Y%m%d%H%M)}"
 OUT_DIR="${EAVE_DIST_DIR:-dist}"
 DERIVED_DATA="build/release"
