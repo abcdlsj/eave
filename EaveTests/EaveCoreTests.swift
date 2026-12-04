@@ -1,7 +1,9 @@
+import AppKit
 import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import ServiceManagement
+import SwiftUI
 import XCTest
 @testable import Eave
 
@@ -843,7 +845,7 @@ final class EaveCoreTests: XCTestCase {
     @MainActor
     func testTrafficLightKeeperAlignsSettingsAndOnboardingWindows() {
         let windows: [(NSWindow.StyleMask, NSSize)] = [
-            ([.titled, .closable, .miniaturizable, .fullSizeContentView], NSSize(width: 720, height: 540)),
+            ([.titled, .closable, .miniaturizable, .fullSizeContentView], NSSize(width: 740, height: 540)),
             ([.titled, .closable, .fullSizeContentView], NSSize(width: 580, height: 484)),
         ]
 
@@ -1037,5 +1039,130 @@ final class EaveCoreTests: XCTestCase {
         service.refresh()
         XCTAssertTrue(service.isEnabled)
         XCTAssertFalse(service.requiresApproval)
+    }
+
+    @MainActor
+    func testSettingsTabLayoutAndLegacyHandoffMapping() {
+        XCTAssertEqual(
+            SettingsView.SettingsTab.allCases,
+            [.general, .menuBar, .notch, .shortcuts]
+        )
+        XCTAssertEqual(SettingsView.SettingsTab.fromHandoff("General"), .general)
+        XCTAssertEqual(SettingsView.SettingsTab.fromHandoff("Menu Bar"), .menuBar)
+        XCTAssertEqual(SettingsView.SettingsTab.fromHandoff("Notch"), .notch)
+        XCTAssertEqual(SettingsView.SettingsTab.fromHandoff("Shortcuts"), .shortcuts)
+        XCTAssertEqual(SettingsView.SettingsTab.fromHandoff("Watched Apps"), .notch)
+        XCTAssertEqual(SettingsView.SettingsTab.fromHandoff("Advanced"), .menuBar)
+        XCTAssertNil(SettingsView.SettingsTab.fromHandoff("Unknown"))
+    }
+
+    @MainActor
+    func testCaptureSettingsSnapshotsIfRequested() throws {
+        guard let outputDir = ProcessInfo.processInfo.environment["EAVE_CAPTURE_SETTINGS_DIR"],
+              !outputDir.isEmpty else {
+            return
+        }
+
+        let dirURL = URL(fileURLWithPath: outputDir, isDirectory: true)
+        try FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+
+        let coordinator = AppCoordinator()
+        let savedAppearance = coordinator.settings.appearanceMode
+        let savedExpand = coordinator.settings.expandOnEaveHover
+        let savedDisplayMode = coordinator.settings.hoverDisplayMode
+        let savedLayoutMode = coordinator.settings.secondRowLayoutMode
+        let savedItemsPerRow = coordinator.settings.secondRowItemsPerRow
+        let savedNotchPeek = coordinator.settings.enableNotchPeek
+        let savedNotchBridge = coordinator.settings.enableNotchBridge
+        let savedWatched = coordinator.settings.watchedBundleIDs
+        defer {
+            coordinator.settings.appearanceMode = savedAppearance
+            coordinator.settings.expandOnEaveHover = savedExpand
+            coordinator.settings.hoverDisplayMode = savedDisplayMode
+            coordinator.settings.secondRowLayoutMode = savedLayoutMode
+            coordinator.settings.secondRowItemsPerRow = savedItemsPerRow
+            coordinator.settings.enableNotchPeek = savedNotchPeek
+            coordinator.settings.enableNotchBridge = savedNotchBridge
+            coordinator.settings.watchedBundleIDs = savedWatched
+        }
+
+        coordinator.settings.expandOnEaveHover = true
+        coordinator.settings.hoverDisplayMode = .secondRow
+        coordinator.settings.secondRowLayoutMode = .multiRow
+        coordinator.settings.secondRowItemsPerRow = 8
+        coordinator.settings.enableNotchPeek = true
+        coordinator.settings.enableNotchBridge = true
+        if coordinator.settings.watchedBundleIDs.isEmpty {
+            coordinator.settings.watchedBundleIDs = [
+                "com.tencent.xinWeChat",
+                "com.tinyspeck.slackmacgap"
+            ]
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 120, y: 120, width: 740, height: 540),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "Eave Settings"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SettingsView(coordinator: coordinator, embedsDetailInScrollView: false))
+        TrafficLightKeeper.install(on: window, headerHeight: 36, leftInset: 14)
+        window.makeKeyAndOrderFront(nil)
+
+        let shots: [(String, SettingsView.SettingsTab, AppAppearanceMode)] = [
+            ("general-light.png", .general, .light),
+            ("menubar-dark.png", .menuBar, .dark),
+            ("notch-dark.png", .notch, .dark),
+            ("shortcuts-dark.png", .shortcuts, .dark),
+        ]
+
+        for (filename, tab, appearance) in shots {
+            coordinator.selectedSettingsTab = tab
+            coordinator.settings.appearanceMode = appearance
+            window.appearance = appearance.nsAppearance
+            window.contentView?.needsLayout = true
+            window.contentView?.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+
+            let destURL = dirURL.appendingPathComponent(filename)
+
+            // Prefer real macOS window capture (includes native shadow & traffic lights).
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            proc.arguments = ["-l", String(window.windowNumber), "-x", destURL.path]
+            try? proc.run()
+            proc.waitUntilExit()
+
+            if !FileManager.default.fileExists(atPath: destURL.path),
+               let themeFrame = window.contentView?.superview {
+                let bounds = themeFrame.bounds
+                let scale: CGFloat = 2.0
+                if let rep = NSBitmapImageRep(
+                    bitmapDataPlanes: nil,
+                    pixelsWide: Int(bounds.width * scale),
+                    pixelsHigh: Int(bounds.height * scale),
+                    bitsPerSample: 8,
+                    samplesPerPixel: 4,
+                    hasAlpha: true,
+                    isPlanar: false,
+                    colorSpaceName: .deviceRGB,
+                    bytesPerRow: 0,
+                    bitsPerPixel: 0
+                ) {
+                    rep.size = bounds.size
+                    themeFrame.cacheDisplay(in: bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try png.write(to: destURL)
+                    }
+                }
+            }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: destURL.path), "Missing snapshot \(filename)")
+        }
+
+        window.close()
     }
 }

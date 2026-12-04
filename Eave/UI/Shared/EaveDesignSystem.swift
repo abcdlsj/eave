@@ -317,12 +317,12 @@ private struct EaveSecondaryButtonBody: View {
 
     var body: some View {
         configuration.label
-            .font(.system(size: compact ? 11 : 12, weight: .medium))
-            .foregroundStyle(.primary.opacity(isEnabled ? (isHovered ? 1.0 : 0.82) : 0.35))
-            .padding(.horizontal, compact ? 9 : 11.5)
-            .padding(.vertical, compact ? 4 : 6)
+            .font(.system(size: compact ? 11.5 : 12, weight: .regular))
+            .foregroundStyle(.primary.opacity(isEnabled ? (isHovered ? 1.0 : 0.86) : 0.35))
+            .padding(.horizontal, compact ? 9.5 : 11.5)
+            .padding(.vertical, compact ? 4.5 : 6)
             .background(
-                RoundedRectangle(cornerRadius: compact ? 6 : 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 6.5 : 7.5, style: .continuous)
                     .fill(
                         colorScheme == .dark
                             ? Color.white.opacity(isHovered ? 0.10 : 0.055)
@@ -330,7 +330,7 @@ private struct EaveSecondaryButtonBody: View {
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: compact ? 6 : 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 6.5 : 7.5, style: .continuous)
                     .strokeBorder(Color.primary.opacity(strokeOpacity), lineWidth: hairline)
             )
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
@@ -401,7 +401,7 @@ struct EaveSettingsCard<Content: View>: View {
             if let title {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                     if let subtitle {
                         Text(subtitle)
@@ -409,7 +409,7 @@ struct EaveSettingsCard<Content: View>: View {
                             .foregroundStyle(contrast == .increased ? .secondary : .tertiary)
                     }
                 }
-                .padding(.horizontal, 3)
+                .padding(.horizontal, 2)
             }
 
             VStack(alignment: .leading, spacing: 0) {
@@ -457,6 +457,122 @@ struct EaveSettingsSubSection<Content: View>: View {
     }
 }
 
+/// Restrained monochrome switch matching Eave's studio aesthetic (no jarring system blue).
+struct EaveSwitchToggleStyle: ToggleStyle {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.eaveHairline) private var hairline
+
+    func makeBody(configuration: Configuration) -> some View {
+        let isOn = configuration.isOn
+        let trackFill: Color = {
+            if isOn {
+                return colorScheme == .dark
+                    ? Color.white.opacity(0.92)
+                    : Color(red: 0.11, green: 0.115, blue: 0.13)
+            }
+            return colorScheme == .dark
+                ? Color.white.opacity(0.12)
+                : Color.black.opacity(0.11)
+        }()
+        let knobFill: Color = {
+            if isOn && colorScheme == .dark {
+                return Color(red: 0.09, green: 0.095, blue: 0.11)
+            }
+            return .white
+        }()
+
+        Button {
+            withAnimation(EaveMotion.microSpring) {
+                configuration.isOn.toggle()
+            }
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Capsule(style: .continuous)
+                    .fill(trackFill)
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .strokeBorder(
+                                isOn ? Color.clear : Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.08),
+                                lineWidth: hairline
+                            )
+                    )
+                    .frame(width: 32, height: 18)
+
+                Circle()
+                    .fill(knobFill)
+                    .shadow(color: Color.black.opacity(0.22), radius: 1.5, y: 0.75)
+                    .frame(width: 14, height: 14)
+                    .padding(2)
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// Tactile monochrome segmented control with smooth pill highlight.
+struct EaveSegmentedControl<Selection: Hashable>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.eaveHairline) private var hairline
+
+    let items: [(value: Selection, title: String)]
+    @Binding var selection: Selection
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                let isSelected = selection == item.value
+                Button {
+                    if selection != item.value {
+                        withAnimation(EaveMotion.microSpring) {
+                            selection = item.value
+                        }
+                    }
+                } label: {
+                    Text(item.title)
+                        .font(.system(size: 11.5, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(
+                                    isSelected
+                                        ? (colorScheme == .dark ? Color.white.opacity(0.14) : Color.white)
+                                        : Color.clear
+                                )
+                                .shadow(
+                                    color: isSelected ? Color.black.opacity(colorScheme == .dark ? 0.20 : 0.07) : .clear,
+                                    radius: 1.5,
+                                    y: 0.5
+                                )
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(
+                                    isSelected ? Color.primary.opacity(colorScheme == .dark ? 0.12 : 0.06) : .clear,
+                                    lineWidth: hairline
+                                )
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2.5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(EavePalette.insetFill(colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
+        )
+    }
+}
+
 struct EaveSettingsToggleRow: View {
     let title: String
     let subtitle: String?
@@ -486,16 +602,15 @@ struct EaveSettingsToggleRow: View {
 
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .toggleStyle(EaveSwitchToggleStyle())
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
     }
 }
 
-/// Precision slider row with aligned label, optional caption, and monospaced value badge.
-struct EaveSettingsSliderRow: View {
+/// Precision slider row with aligned label, optional caption, monospaced value badge, and optional trailing accessory.
+struct EaveSettingsSliderRow<Accessory: View>: View {
     let title: String
     let subtitle: String?
     @Binding var value: Double
@@ -503,6 +618,7 @@ struct EaveSettingsSliderRow: View {
     let step: Double
     let valueText: String
     var inset: Bool = false
+    @ViewBuilder let accessory: () -> Accessory
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -513,7 +629,8 @@ struct EaveSettingsSliderRow: View {
         in range: ClosedRange<Double>,
         step: Double,
         valueText: String,
-        inset: Bool = false
+        inset: Bool = false,
+        @ViewBuilder accessory: @escaping () -> Accessory
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -522,18 +639,19 @@ struct EaveSettingsSliderRow: View {
         self.step = step
         self.valueText = valueText
         self.inset = inset
+        self.accessory = accessory
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1.5) {
                     Text(title)
-                        .font(.system(size: inset ? 12.5 : 13, weight: .medium))
-                        .foregroundStyle(.primary.opacity(inset ? 0.90 : 1.0))
+                        .font(.system(size: inset ? 12.5 : 13, weight: .regular))
+                        .foregroundStyle(.primary.opacity(inset ? 0.92 : 1.0))
                     if let subtitle {
                         Text(subtitle)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -541,22 +659,25 @@ struct EaveSettingsSliderRow: View {
                 Spacer(minLength: 8)
 
                 Text(valueText)
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(.primary.opacity(0.78))
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 7.5)
                     .padding(.vertical, 2.5)
                     .background(
                         Capsule()
                             .fill(EavePalette.pillFill(colorScheme))
                     )
+
+                accessory()
             }
 
             Slider(value: $value, in: range, step: step) {
                 Text(title)
             }
             .labelsHidden()
+            .tint(colorScheme == .dark ? Color.white.opacity(0.92) : Color(red: 0.14, green: 0.145, blue: 0.16))
             .accessibilityValue(valueText)
             .controlSize(.small)
             // The only haptic in Eave: a light detent tick as the slider snaps to each step.
@@ -565,7 +686,31 @@ struct EaveSettingsSliderRow: View {
             }
         }
         .padding(.horizontal, inset ? 12 : 14)
-        .padding(.vertical, inset ? 9.5 : 10.5)
+        .padding(.vertical, inset ? 9.5 : 11)
+    }
+}
+
+extension EaveSettingsSliderRow where Accessory == EmptyView {
+    init(
+        _ title: String,
+        subtitle: String? = nil,
+        value: Binding<Double>,
+        in range: ClosedRange<Double>,
+        step: Double,
+        valueText: String,
+        inset: Bool = false
+    ) {
+        self.init(
+            title,
+            subtitle: subtitle,
+            value: value,
+            in: range,
+            step: step,
+            valueText: valueText,
+            inset: inset
+        ) {
+            EmptyView()
+        }
     }
 }
 

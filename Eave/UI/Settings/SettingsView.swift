@@ -1,11 +1,12 @@
 import AppKit
 import SwiftUI
 
-/// Restrained, monochrome editorial Settings studio for Eave (Apple Studio / Linear aesthetic).
-/// Synchronizes Light / Dark / System appearance live across sidebar, canvas, cards, and nested trays.
+/// Restrained, monochrome editorial Settings studio for Eave.
+/// Synchronizes Light / Dark / System appearance live across sidebar, canvas, and cards.
 struct SettingsView: View {
     @Environment(\.eaveHairline) private var hairline
     let coordinator: AppCoordinator
+    var embedsDetailInScrollView: Bool = true
 
     @State private var hoveredTab: SettingsTab?
     @State private var isStatusHovered = false
@@ -20,9 +21,7 @@ struct SettingsView: View {
         case general = "General"
         case menuBar = "Menu Bar"
         case notch = "Notch"
-        case watchedApps = "Watched Apps"
         case shortcuts = "Shortcuts"
-        case advanced = "Advanced"
 
         var id: String { rawValue }
 
@@ -31,15 +30,25 @@ struct SettingsView: View {
             case .general: "gearshape"
             case .menuBar: "menubar.rectangle"
             case .notch: "macbook"
-            case .watchedApps: "eye"
             case .shortcuts: "command"
-            case .advanced: "slider.horizontal.3"
+            }
+        }
+
+        /// Maps persisted handoff tab names (including legacy v0.3.x tabs) onto the 4-tab layout.
+        static func fromHandoff(_ rawValue: String) -> SettingsTab? {
+            if let exact = SettingsTab(rawValue: rawValue) {
+                return exact
+            }
+            switch rawValue {
+            case "Watched Apps": return .notch
+            case "Advanced": return .menuBar
+            default: return nil
             }
         }
     }
 
-    /// Marketing version for tagged builds ("0.2.0"); local builds past a tag show the exact
-    /// `git describe` revision ("0.2.0-23-g1a2b3c4") so testers know what they're running.
+    /// Marketing version for tagged builds ("0.4.0"); local builds past a tag show the exact
+    /// `git describe` revision ("0.4.0-2-g1a2b3c4") so testers know what they're running.
     static var appVersion: String {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = info["CFBundleShortVersionString"] as? String ?? "—"
@@ -57,25 +66,37 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             sidebar
-                .frame(width: 196)
+                .frame(width: 192)
                 .background(EavePalette.sidebar(effectiveColorScheme))
 
             Rectangle()
                 .fill(EavePalette.divider(effectiveColorScheme))
                 .frame(width: hairline)
 
-            ScrollView {
-                detailPane
-                    .padding(.horizontal, 26)
-                    .padding(.vertical, 24)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if embedsDetailInScrollView {
+                ScrollView {
+                    detailPane
+                        .padding(.horizontal, 26)
+                        .padding(.vertical, 24)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(selectedTab)
+                        .transition(.opacity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(EavePalette.canvas(effectiveColorScheme))
+            } else {
+                EavePalette.canvas(effectiveColorScheme)
+                    .overlay(alignment: .topLeading) {
+                        detailPane
+                            .padding(.horizontal, 26)
+                            .padding(.vertical, 24)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .clipped()
                     .id(selectedTab)
-                    .transition(.opacity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(EavePalette.canvas(effectiveColorScheme))
         }
-        .frame(width: 720, height: 540)
+        .frame(width: 740, height: 540)
         .preferredColorScheme(coordinator.settings.appearanceMode.colorScheme)
     }
 
@@ -87,21 +108,28 @@ struct SettingsView: View {
                     Image(nsImage: appIcon)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: 32, height: 32)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .frame(width: 30, height: 30)
+                        .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
                 }
 
-                Text("Eave")
-                    .font(.system(size: 14.5, weight: .semibold))
-                    .tracking(-0.2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Eave")
+                        .font(.system(size: 14, weight: .semibold))
+                        .tracking(-0.2)
+                    Text("v\(SettingsView.appVersion)")
+                        .font(.system(size: 10.5, weight: .regular))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 36)
+            .padding(.top, 38)
             .padding(.bottom, 18)
 
             VStack(spacing: 2) {
-                ForEach(SettingsTab.allCases) { tab in
-                    sidebarRow(tab)
+                ForEach(Array(SettingsTab.allCases.enumerated()), id: \.element.id) { index, tab in
+                    sidebarRow(tab, index: index)
                 }
             }
 
@@ -124,11 +152,15 @@ struct SettingsView: View {
                                 : Color.orange
                         )
                         .frame(width: 6.5, height: 6.5)
+                        .shadow(
+                            color: (coordinator.permissions.hasAccessibility ? Color.green : Color.orange).opacity(0.35),
+                            radius: 3
+                        )
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(coordinator.permissions.hasAccessibility ? "Accessibility On" : "Grant Accessibility")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(.primary.opacity(0.84))
+                            .foregroundStyle(.primary.opacity(0.86))
                         Text(coordinator.permissions.hasAccessibility ? "All signals active" : "Required for badges & clicks")
                             .font(.system(size: 10))
                             .foregroundStyle(.tertiary)
@@ -138,7 +170,7 @@ struct SettingsView: View {
 
                     if !coordinator.permissions.hasAccessibility {
                         Image(systemName: "arrow.up.right")
-                            .font(.system(size: 9, weight: .semibold))
+                            .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -164,7 +196,7 @@ struct SettingsView: View {
         }
     }
 
-    private func sidebarRow(_ tab: SettingsTab) -> some View {
+    private func sidebarRow(_ tab: SettingsTab, index: Int) -> some View {
         let isSelected = selectedTab == tab
         let isHovered = hoveredTab == tab
 
@@ -175,7 +207,7 @@ struct SettingsView: View {
                 }
             }
         } label: {
-            HStack(spacing: 9.5) {
+            HStack(spacing: 9) {
                 Image(systemName: tab.symbol)
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
@@ -185,14 +217,37 @@ struct SettingsView: View {
                     .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? .primary : .secondary)
 
-                Spacer()
+                Spacer(minLength: 4)
+
+                Text("⌘\(index + 1)")
+                    .font(.system(size: 10, weight: .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(isSelected ? .tertiary : .quaternary)
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7.5)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Color.primary.opacity(0.085))
+                        .fill(
+                            effectiveColorScheme == .dark
+                                ? Color.white.opacity(0.09)
+                                : Color.white
+                        )
+                        .shadow(
+                            color: Color.black.opacity(effectiveColorScheme == .dark ? 0.0 : 0.055),
+                            radius: 2,
+                            y: 0.5
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(
+                                    effectiveColorScheme == .dark
+                                        ? Color.white.opacity(0.08)
+                                        : Color.black.opacity(0.055),
+                                    lineWidth: hairline
+                                )
+                        )
                         .matchedGeometryEffect(id: "activeSidebarRow", in: sidebarNamespace)
                 } else if isHovered {
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -211,7 +266,7 @@ struct SettingsView: View {
         }
     }
 
-    /// ⌘1 … ⌘6 switch sidebar sections in order.
+    /// ⌘1 … ⌘4 switch sidebar sections in order.
     private struct SidebarShortcut: ViewModifier {
         let tab: SettingsTab
 
@@ -236,12 +291,8 @@ struct SettingsView: View {
             MenuBarSettingsTab(coordinator: coordinator)
         case .notch:
             NotchSettingsTab(coordinator: coordinator)
-        case .watchedApps:
-            WatchedAppsSettingsTab(coordinator: coordinator)
         case .shortcuts:
             ShortcutsSettingsTab(coordinator: coordinator)
-        case .advanced:
-            AdvancedSettingsTab(coordinator: coordinator)
         }
     }
 }
@@ -269,17 +320,18 @@ private struct RestoreDefaultsButton: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: restored ? "checkmark" : "arrow.counterclockwise")
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .font(.system(size: 10, weight: .medium))
                 Text(restored ? "Defaults Restored" : title)
             }
         }
-        .buttonStyle(EaveSecondaryButtonStyle())
+        .buttonStyle(EaveSecondaryButtonStyle(compact: true))
     }
 }
 
 // MARK: - General Tab
 
 private struct GeneralSettingsTab: View {
+    @Environment(\.eaveHairline) private var hairline
     let coordinator: AppCoordinator
     @Bindable var settings: EaveSettings
     @Environment(\.colorScheme) private var colorScheme
@@ -291,14 +343,14 @@ private struct GeneralSettingsTab: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             EavePageHeader(
                 title: "General",
-                subtitle: "Appearance, startup, and the one permission Eave needs."
+                subtitle: "Appearance, startup behavior, and the one permission Eave needs."
             )
 
-            appearanceAndStartupCard
-            privacyCard
+            appearanceCard
+            startupAndPermissionsCard
             aboutCard
         }
         .onAppear {
@@ -307,24 +359,27 @@ private struct GeneralSettingsTab: View {
         }
     }
 
-    private var appearanceAndStartupCard: some View {
-        EaveSettingsCard("Appearance & Startup") {
-            EaveSettingsSegmentedRow(
-                "Appearance",
-                subtitle: "Match macOS automatically or lock Eave to Light / Dark.",
-                selection: $settings.appearanceMode,
-                pickerWidth: 196
-            ) {
+    private var appearanceCard: some View {
+        EaveSettingsCard("Appearance") {
+            HStack(spacing: 10) {
                 ForEach(AppAppearanceMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+                    AppearanceThemeCard(
+                        mode: mode,
+                        isSelected: settings.appearanceMode == mode
+                    ) {
+                        withAnimation(EaveMotion.microSpring) {
+                            settings.appearanceMode = mode
+                        }
+                        coordinator.applyAppearance()
+                    }
                 }
             }
-            .onChange(of: settings.appearanceMode) { _, _ in
-                coordinator.applyAppearance()
-            }
+            .padding(12)
+        }
+    }
 
-            EaveCardDivider()
-
+    private var startupAndPermissionsCard: some View {
+        EaveSettingsCard("Startup & Permissions") {
             EaveSettingsToggleRow(
                 "Launch Eave at login",
                 subtitle: "Start quietly in the menu bar when you sign in.",
@@ -369,36 +424,12 @@ private struct GeneralSettingsTab: View {
 
             EaveCardDivider()
 
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Quick Start Guide")
-                        .font(.system(size: 13))
-                        .foregroundStyle(.primary)
-                    Text("Revisit the interactive walkthrough for hiding icons, hover reveal, and Notch signals.")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
-                Button("Open Guide") {
-                    coordinator.openOnboardingWindow()
-                }
-                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-        }
-    }
-
-    private var privacyCard: some View {
-        EaveSettingsCard("Privacy") {
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2.5) {
                     HStack(spacing: 7) {
                         Text("Accessibility")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(.primary)
                         HStack(spacing: 4.5) {
                             Circle()
                                 .fill(
@@ -406,9 +437,9 @@ private struct GeneralSettingsTab: View {
                                         ? Color.green
                                         : Color.orange
                                 )
-                                .frame(width: 6, height: 6)
+                                .frame(width: 5.5, height: 5.5)
                             Text(coordinator.permissions.hasAccessibility ? "Granted" : "Not Granted")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(size: 10.5, weight: .medium))
                                 .foregroundStyle(.secondary)
                         }
                         .padding(.horizontal, 7)
@@ -416,7 +447,7 @@ private struct GeneralSettingsTab: View {
                         .background(Capsule().fill(EavePalette.pillFill(colorScheme)))
                     }
 
-                    Text("Enables hidden-app discovery, Dock badge alerts, and menu-bar click forwarding. 100% local.")
+                    Text("Unlocks hidden-app discovery, Dock badges, and click forwarding. 100% local.")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -438,9 +469,32 @@ private struct GeneralSettingsTab: View {
                         Button("Settings") {
                             coordinator.permissions.openAccessibilitySettings()
                         }
-                        .buttonStyle(EaveSecondaryButtonStyle())
+                        .buttonStyle(EaveSecondaryButtonStyle(compact: true))
                     }
                 }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+
+            EaveCardDivider()
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Quick Start Guide")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(.primary)
+                    Text("Revisit the interactive walkthrough for hiding icons and Notch signals.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 8)
+
+                Button("Open Guide") {
+                    coordinator.openOnboardingWindow()
+                }
+                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
@@ -455,7 +509,8 @@ private struct GeneralSettingsTab: View {
                     Image(nsImage: appIcon)
                         .resizable()
                         .interpolation(.high)
-                        .frame(width: 36, height: 36)
+                        .frame(width: 34, height: 34)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         .accessibilityHidden(true)
                 }
 
@@ -489,7 +544,7 @@ private struct GeneralSettingsTab: View {
                         HStack(spacing: 4) {
                             Text("GitHub")
                             Image(systemName: "arrow.up.right")
-                                .font(.system(size: 9, weight: .semibold))
+                                .font(.system(size: 9, weight: .medium))
                         }
                     }
                     .buttonStyle(EaveSecondaryButtonStyle(compact: true))
@@ -553,6 +608,110 @@ private struct GeneralSettingsTab: View {
             }
             .buttonStyle(EaveSecondaryButtonStyle(compact: true))
         }
+    }
+}
+
+private struct AppearanceThemeCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.eaveHairline) private var hairline
+
+    let mode: AppAppearanceMode
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    private var selectedBorderColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.88) : Color(red: 0.12, green: 0.125, blue: 0.14)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                thumbnail
+                    .frame(height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 6.5, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.08), lineWidth: hairline)
+                    )
+
+                HStack(spacing: 4) {
+                    Text(mode.title)
+                        .font(.system(size: 12, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+
+                    Spacer(minLength: 2)
+
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(selectedBorderColor)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .padding(.horizontal, 1)
+            }
+            .padding(8)
+            .background(
+                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? (colorScheme == .dark ? Color.white.opacity(0.055) : Color.white)
+                            : (isHovered ? Color.primary.opacity(0.03) : EavePalette.insetFill(colorScheme))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? selectedBorderColor : EavePalette.insetBorder(colorScheme),
+                        lineWidth: isSelected ? 1.5 : hairline
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+        }
+        .buttonStyle(EaveTactileButtonStyle(pressedScale: 0.98))
+        .onHover { hovering in
+            withAnimation(EaveMotion.hover) {
+                isHovered = hovering
+            }
+        }
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private var thumbnail: some View {
+        switch mode {
+        case .system:
+            HStack(spacing: 0) {
+                miniCanvas(dark: false)
+                miniCanvas(dark: true)
+            }
+        case .light:
+            miniCanvas(dark: false)
+        case .dark:
+            miniCanvas(dark: true)
+        }
+    }
+
+    private func miniCanvas(dark: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            // Miniature menu bar strip
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(dark ? Color.white.opacity(0.16) : Color.black.opacity(0.14))
+                .frame(width: 34, height: 3.5)
+
+            // Miniature settings card
+            RoundedRectangle(cornerRadius: 4, style: .continuous)
+                .fill(dark ? Color(white: 0.14) : Color.white)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        .strokeBorder(dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07), lineWidth: 0.5)
+                )
+        }
+        .padding(7)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(dark ? Color(red: 0.08, green: 0.085, blue: 0.095) : Color(red: 0.945, green: 0.948, blue: 0.958))
     }
 }
 
@@ -629,27 +788,25 @@ private struct MenuBarSettingsTab: View {
     @Bindable var settings: EaveSettings
     @Environment(\.colorScheme) private var colorScheme
 
+    @State private var showSpacingOptions = false
+    @State private var spacingValue: Double = 10
+    @State private var paddingValue: Double = 8
+    @State private var appliedFeedback = false
+
     init(coordinator: AppCoordinator) {
         self.coordinator = coordinator
         self._settings = Bindable(coordinator.settings)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             EavePageHeader(
                 title: "Menu Bar",
-                subtitle: "How hidden menu bar icons come back into view and tuck away again."
+                subtitle: "How hidden icons reveal on hover, float in the second row, and tuck away."
             )
 
-            EaveSettingsCard("Hidden Items") {
-                EaveSettingsToggleRow(
-                    "Auto-rehide expanded items",
-                    subtitle: "Collapses automatically after 8s of inactivity or when switching apps.",
-                    isOn: $settings.rehideAutomatically
-                )
-            }
-
-            hoverRevealCard
+            revealBehaviorCard
+            densityCard
 
             HStack {
                 RestoreDefaultsButton {
@@ -661,631 +818,6 @@ private struct MenuBarSettingsTab: View {
                 Spacer()
             }
         }
-    }
-
-    private var hoverRevealCard: some View {
-        EaveSettingsCard("Hover Reveal") {
-            EaveSettingsToggleRow(
-                "Hover Eave icon to reveal hidden items",
-                subtitle: "Rest your pointer over the Eave menu bar icon to inspect hidden apps.",
-                isOn: $settings.expandOnEaveHover.animation(EaveMotion.microSpring)
-            )
-            .onChange(of: settings.expandOnEaveHover) { _, _ in
-                coordinator.syncHoverSettings()
-            }
-
-            if settings.expandOnEaveHover {
-                hoverRevealSubSection
-                    .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
-            }
-        }
-    }
-
-    private var hoverRevealSubSection: some View {
-        EaveSettingsSubSection {
-            EaveSettingsSegmentedRow(
-                "Display style",
-                subtitle: settings.hoverDisplayMode == .secondRow
-                    ? "Float hidden icons in a clean second row below the menu bar."
-                    : "Expand hidden items inline inside the macOS menu bar.",
-                selection: $settings.hoverDisplayMode.animation(EaveMotion.microSpring),
-                pickerWidth: 176,
-                inset: true
-            ) {
-                ForEach(HoverDisplayMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .onChange(of: settings.hoverDisplayMode) { _, _ in
-                coordinator.syncHoverSettings()
-            }
-
-            EaveCardDivider(leadingInset: 12)
-
-            EaveSettingsSliderRow(
-                "Hover delay",
-                subtitle: "Time pointer rests on the Eave icon before opening.",
-                value: $settings.hoverDelaySeconds,
-                in: 0.10...1.00,
-                step: 0.05,
-                valueText: String(format: "%.2fs", settings.hoverDelaySeconds),
-                inset: true
-            )
-
-            if settings.hoverDisplayMode == .secondRow {
-                secondRowLayoutSubControls
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var secondRowLayoutSubControls: some View {
-        EaveCardDivider(leadingInset: 12)
-
-        EaveSettingsSegmentedRow(
-            "Overflow layout",
-            subtitle: settings.secondRowLayoutMode == .horizontalScroll
-                ? "Single sleek row with horizontal swipe."
-                : "Automatically wrap extra icons onto new rows.",
-            selection: $settings.secondRowLayoutMode.animation(EaveMotion.microSpring),
-            pickerWidth: 196,
-            inset: true
-        ) {
-            ForEach(SecondRowLayoutMode.allCases) { mode in
-                Text(mode.title).tag(mode)
-            }
-        }
-        .onChange(of: settings.secondRowLayoutMode) { _, _ in
-            coordinator.syncHoverSettings()
-        }
-
-        EaveCardDivider(leadingInset: 12)
-
-        EaveSettingsSliderRow(
-            "Items per row",
-            value: Binding(
-                get: { Double(settings.secondRowItemsPerRow) },
-                set: { settings.secondRowItemsPerRow = Int($0.rounded()) }
-            ),
-            in: Double(EaveSettings.secondRowItemsPerRowRange.lowerBound)...Double(EaveSettings.secondRowItemsPerRowRange.upperBound),
-            step: 1,
-            valueText: "\(settings.secondRowItemsPerRow) / row",
-            inset: true
-        )
-        .onChange(of: settings.secondRowItemsPerRow) { _, _ in
-            coordinator.syncHoverSettings()
-        }
-
-        secondRowPreviewStage
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .padding(.bottom, 12)
-    }
-
-    private var secondRowPreviewStage: some View {
-        let sampleSymbols = [
-            "bubble.left", "cloud", "network", "lock.shield", "terminal",
-            "music.note", "tray", "calendar", "bolt", "paperplane",
-            "waveform", "globe", "gearshape", "sparkles", "cpu", "antenna.radiowaves.left.and.right"
-        ]
-        let sampleCount = max(settings.secondRowItemsPerRow + 4, 12)
-        let previewItems = Array(sampleSymbols.prefix(min(sampleCount, sampleSymbols.count)))
-        let visibleViewportWidth = CGFloat(settings.secondRowItemsPerRow) * 24
-            + CGFloat(max(settings.secondRowItemsPerRow - 1, 0)) * 5
-
-        return VStack(alignment: .leading, spacing: 8) {
-            // Subtle simulated menu bar top edge with Eave anchor dot on the right
-            HStack(spacing: 6) {
-                Text(
-                    settings.secondRowLayoutMode == .horizontalScroll
-                        ? "Live Layout · \(settings.secondRowItemsPerRow) visible, swipe ↔"
-                        : "Live Layout · wraps at \(settings.secondRowItemsPerRow) per row"
-                )
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Button {
-                    coordinator.showSecondRowBar(pinnedForPreview: true)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "eye")
-                            .font(.system(size: 9.5, weight: .semibold))
-                        Text("Preview")
-                    }
-                }
-                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
-            }
-
-            // Floating card miniature aligned toward trailing edge like the real Second Row
-            HStack {
-                Spacer(minLength: 0)
-                Group {
-                    if settings.secondRowLayoutMode == .horizontalScroll {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 5) {
-                                ForEach(Array(previewItems.enumerated()), id: \.offset) { _, symbol in
-                                    previewCell(symbol)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: min(visibleViewportWidth, 380), alignment: .leading)
-                    } else {
-                        let rows = SecondRowLayoutMetrics.chunkedRows(previewItems, itemsPerRow: settings.secondRowItemsPerRow)
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: 5) {
-                                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                                    HStack(spacing: 5) {
-                                        ForEach(Array(row.enumerated()), id: \.offset) { _, symbol in
-                                            previewCell(symbol)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(EavePalette.cardFill(colorScheme))
-                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.28 : 0.07), radius: 5, y: 2)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(EavePalette.cardBorder(colorScheme), lineWidth: hairline)
-                )
-            }
-        }
-        .padding(11)
-        .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(colorScheme == .dark ? Color.white.opacity(0.025) : Color.black.opacity(0.022))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
-        )
-    }
-
-    private func previewCell(_ symbol: String) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(.primary.opacity(0.76))
-            .frame(width: 24, height: 24)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(EavePalette.pillFill(colorScheme))
-            )
-    }
-}
-
-// MARK: - Notch Tab
-
-private struct NotchSettingsTab: View {
-    @Environment(\.eaveHairline) private var hairline
-    let coordinator: AppCoordinator
-    @Bindable var settings: EaveSettings
-    @Environment(\.colorScheme) private var colorScheme
-
-    init(coordinator: AppCoordinator) {
-        self.coordinator = coordinator
-        self._settings = Bindable(coordinator.settings)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            EavePageHeader(
-                title: "Notch",
-                subtitle: "Quiet alerts shown around the top center of your screen when a hidden app needs you."
-            )
-
-            notchPreviewStage
-            notificationsCard
-
-            HStack {
-                RestoreDefaultsButton {
-                    withAnimation(EaveMotion.microSpring) {
-                        settings.resetNotchAlerts()
-                    }
-                }
-                Spacer()
-            }
-        }
-    }
-
-    private var notificationsCard: some View {
-        EaveSettingsCard("Notifications") {
-            EaveSettingsToggleRow(
-                "Show hidden app notifications",
-                subtitle: "Briefly shows the app icon and unread count when a hidden or watched app gets a new badge.",
-                isOn: $settings.enableNotchPeek.animation(EaveMotion.microSpring)
-            )
-            .onChange(of: settings.enableNotchPeek) { _, _ in
-                coordinator.signalHub.syncSettings()
-            }
-
-            if settings.enableNotchPeek {
-                EaveSettingsSubSection {
-                    EaveSettingsSliderRow(
-                        "Alert duration",
-                        subtitle: "How long a notch alert stays visible before it hides.",
-                        value: $settings.peekDurationSeconds,
-                        in: 2.0...10.0,
-                        step: 0.5,
-                        valueText: String(format: "%.1fs", settings.peekDurationSeconds),
-                        inset: true
-                    )
-                }
-                .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
-            }
-        }
-    }
-    private var notchPreviewStage: some View {
-        VStack(spacing: 11) {
-            ZStack(alignment: .top) {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(EavePalette.insetFill(colorScheme))
-                    .frame(height: 62)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
-                    )
-
-                // Miniature hardware notch silhouette
-                HStack(spacing: 0) {
-                    if settings.enableNotchPeek {
-                        Image(systemName: "bell.fill")
-                            .font(.system(size: 8.5, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.86))
-                            .frame(width: 28)
-                            .transition(.opacity)
-                    }
-
-                    Circle()
-                        .fill(Color(white: 0.14))
-                        .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 0.5))
-                        .frame(width: 5.5, height: 5.5)
-                        .frame(width: 82)
-
-                    if settings.enableNotchPeek {
-                        Text("3")
-                            .font(EaveTypography.badgeFont(size: 11.0, weight: "Fredoka-Regular"))
-                            .foregroundStyle(Color(eaveHex: "#34C759"))
-                            .frame(width: 28)
-                            .transition(.opacity)
-                    }
-                }
-                .frame(height: 24)
-                .padding(.horizontal, 8)
-                .background(
-                    NotchShape(topCornerRadius: 6.5, bottomCornerRadius: 9.5)
-                        .fill(Color.black)
-                        .overlay(
-                            NotchBottomRimShape(topCornerRadius: 6.5, bottomCornerRadius: 9.5)
-                                .stroke(.white.opacity(0.12), lineWidth: 0.5)
-                        )
-                )
-                .animation(EaveMotion.notchMorph, value: settings.enableNotchPeek)
-            }
-
-            HStack(spacing: 8) {
-                Button("Preview Notch Alert") {
-                    coordinator.signalHub.sendTestPeek()
-                }
-                .buttonStyle(EaveProminentButtonStyle())
-                .disabled(!settings.enableNotchPeek)
-
-                Spacer()
-
-                Text(settings.enableNotchPeek ? "On · alerts show for \(String(format: "%.1fs", settings.peekDurationSeconds))" : "Alerts paused")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.tertiary)
-            }
-        }
-        .padding(13)
-        .background(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .fill(EavePalette.cardFill(colorScheme))
-                .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.0 : 0.035), radius: 2.5, y: 1)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                .strokeBorder(EavePalette.cardBorder(colorScheme), lineWidth: hairline)
-        )
-    }
-}
-
-// MARK: - Watched Apps Tab
-
-private struct WatchedAppsSettingsTab: View {
-    let coordinator: AppCoordinator
-    @Bindable var settings: EaveSettings
-
-    @State private var newBundleID: String = ""
-
-    init(coordinator: AppCoordinator) {
-        self.coordinator = coordinator
-        self._settings = Bindable(coordinator.settings)
-    }
-
-    private var runningRegularApps: [NSRunningApplication] {
-        NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
-            .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            EavePageHeader(
-                title: "Watched Apps",
-                subtitle: "Apps whose new badges can show up in the notch."
-            )
-
-            watchedAppsCard
-        }
-    }
-
-    private var watchedAppsCard: some View {
-        EaveSettingsCard("Watched Applications") {
-            EaveSettingsToggleRow(
-                "Automatically watch hidden apps",
-                subtitle: settings.watchHiddenAppsAutomatically
-                    ? "Tracking \(coordinator.signalHub.discoveredHiddenBundleIDs.count) hidden · \(settings.watchedBundleIDs.count) pinned."
-                    : "Only pinned apps are watched · \(settings.watchedBundleIDs.count) pinned.",
-                isOn: $settings.watchHiddenAppsAutomatically
-            )
-
-            EaveCardDivider()
-
-            HStack(spacing: 8) {
-                Menu {
-                    ForEach(runningRegularApps, id: \.processIdentifier) { app in
-                        if let id = app.bundleIdentifier {
-                            Button(app.localizedName ?? id) {
-                                withAnimation(EaveMotion.microSpring) {
-                                    settings.addWatchedBundleID(id)
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label("Add Running App", systemImage: "plus")
-                        .font(.system(size: 12, weight: .medium))
-                }
-                .menuStyle(.borderedButton)
-                .fixedSize()
-
-                TextField("Or enter an app ID (com.example.app)…", text: $newBundleID)
-                    .textFieldStyle(.roundedBorder)
-                    .font(.system(size: 12))
-
-                Button("Add") {
-                    withAnimation(EaveMotion.microSpring) {
-                        settings.addWatchedBundleID(newBundleID)
-                        newBundleID = ""
-                    }
-                }
-                .buttonStyle(EaveSecondaryButtonStyle())
-                .disabled(newBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-
-            if !settings.watchedBundleIDs.isEmpty {
-                ForEach(settings.watchedBundleIDs, id: \.self) { bundleID in
-                    EaveCardDivider()
-                    WatchedAppRow(bundleID: bundleID) {
-                        withAnimation(EaveMotion.microSpring) {
-                            settings.removeWatchedBundleID(bundleID)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private struct WatchedAppRow: View {
-    let bundleID: String
-    let onRemove: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        let resolved = AppIconService.shared.resolve(
-            bundleIdentifier: bundleID,
-            fallbackSymbol: "app.fill",
-            fallbackAccentHex: nil
-        )
-        let appName = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
-            .map { $0.deletingPathExtension().lastPathComponent } ?? bundleID
-
-        HStack(spacing: 11) {
-            if let img = resolved.image {
-                Image(nsImage: img)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 22, height: 22)
-            } else {
-                Image(systemName: "app")
-                    .frame(width: 22, height: 22)
-                    .foregroundStyle(.secondary)
-            }
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(appName)
-                    .font(.system(size: 12.5, weight: .medium))
-                Text(bundleID)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-
-            Spacer()
-
-            Button(role: .destructive) {
-                onRemove()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(isHovered ? .primary : .tertiary)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Color.primary.opacity(isHovered ? 0.08 : 0.0)))
-            }
-            .buttonStyle(EaveTactileButtonStyle(pressedScale: 0.88))
-            .accessibilityLabel("Stop watching \(appName)")
-            .help("Stop watching \(appName)")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8.5)
-        .onHover { hovering in
-            withAnimation(EaveMotion.hover) {
-                isHovered = hovering
-            }
-        }
-    }
-}
-
-// MARK: - Shortcuts Tab
-
-private struct ShortcutsSettingsTab: View {
-    let coordinator: AppCoordinator
-    @State private var errors: [HotKeyAction: String] = [:]
-
-    private func message(for error: AppCoordinator.HotKeyUpdateError) -> String {
-        switch error {
-        case .missingModifier: "Add ⌘, ⌥ or ⌃"
-        case .duplicate(let other): "Already used by \(other.title)"
-        case .unavailable: "Taken by another app"
-        }
-    }
-
-    private func subtitle(for action: HotKeyAction) -> String {
-        switch action {
-        case .toggleHidden: "Expand or collapse hidden menu bar items inline."
-        case .openSearch: "Open the keyboard-first menu bar search palette."
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            EavePageHeader(
-                title: "Shortcuts",
-                subtitle: "Keyboard shortcuts that work from any app, plus a quick guide to clicks and gestures."
-            )
-
-            EaveSettingsCard("Global Shortcuts") {
-                ForEach(Array(HotKeyAction.allCases.enumerated()), id: \.element.id) { index, action in
-                    if index > 0 {
-                        EaveCardDivider()
-                    }
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(action.title)
-                                .font(.system(size: 13))
-                            Text(subtitle(for: action))
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
-                        }
-
-                        Spacer()
-
-                        VStack(alignment: .trailing, spacing: 3) {
-                            HotKeyRecorderView(
-                                combo: coordinator.settings.hotKey(for: action),
-                                onRecordingChanged: { coordinator.setHotKeysSuspended($0) }
-                            ) { newCombo in
-                                withAnimation(EaveMotion.microSpring) {
-                                    errors[action] = coordinator.updateHotKey(newCombo, for: action).map(message(for:))
-                                }
-                            }
-                            if let error = errors[action] {
-                                Text(error)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(.red)
-                                    .transition(.opacity)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                }
-            }
-
-            HStack {
-                RestoreDefaultsButton(title: "Restore Default Shortcuts") {
-                    coordinator.settings.resetHotKeys()
-                    coordinator.hotKeyManager.register(settings: coordinator.settings)
-                    errors.removeAll()
-                }
-
-                Spacer()
-            }
-
-            EaveSettingsCard("Interaction Guide") {
-                interactionRow(gesture: "Left-click Eave", description: "Expand or collapse hidden items inline in the menu bar.")
-                EaveCardDivider()
-                interactionRow(gesture: "Hover Eave", description: "Reveal hidden items inline or in the floating Second Row.")
-                EaveCardDivider()
-                interactionRow(gesture: "Right-click icon", description: "In the Second Row, open an app's menu bar menu, e.g. Tailscale.")
-                EaveCardDivider()
-                interactionRow(gesture: "⌘ + Drag icon", description: "Click the Eave icon to show the • divider, then ⌘-drag icons to its left to hide them.")
-            }
-        }
-    }
-
-    private func interactionRow(gesture: String, description: String) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            EaveKeycap(label: gesture, fontSize: 10.5, horizontalPadding: 7, verticalPadding: 3)
-                .frame(width: 116, alignment: .leading)
-
-            Text(description)
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9.5)
-    }
-}
-
-// MARK: - Advanced Tab
-
-private struct AdvancedSettingsTab: View {
-    @Environment(\.eaveHairline) private var hairline
-    let coordinator: AppCoordinator
-    @Bindable var settings: EaveSettings
-    @Environment(\.colorScheme) private var colorScheme
-
-    @State private var showSpacingOptions = false
-    @State private var spacingValue: Double = 10
-    @State private var paddingValue: Double = 8
-    @State private var appliedFeedback = false
-
-    @State private var showBridgeDetails = false
-    @State private var copiedURL = false
-    @State private var copiedNotif = false
-
-    private let sampleURL = "open -g \"eave://notify?id=demo&symbol=sparkles&accent=%2334C759&url=eave://settings\""
-
-    init(coordinator: AppCoordinator) {
-        self.coordinator = coordinator
-        self._settings = Bindable(coordinator.settings)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            EavePageHeader(
-                title: "Advanced",
-                subtitle: "All optional. The defaults work well for most people."
-            )
-
-            menuBarDensityCard
-            notchBridgeCard
-        }
         .onAppear {
             coordinator.spacingManager.reload()
             if let s = coordinator.spacingManager.config.spacing { spacingValue = Double(s) }
@@ -1293,8 +825,131 @@ private struct AdvancedSettingsTab: View {
         }
     }
 
-    private var menuBarDensityCard: some View {
-        EaveSettingsCard("Menu Bar Density") {
+    private var revealBehaviorCard: some View {
+        EaveSettingsCard("Reveal Behavior") {
+            EaveSettingsToggleRow(
+                "Auto-rehide expanded items",
+                subtitle: "Collapses automatically after 8s of inactivity or when switching apps.",
+                isOn: $settings.rehideAutomatically
+            )
+
+            EaveCardDivider()
+
+            EaveSettingsToggleRow(
+                "Hover Eave icon to reveal",
+                subtitle: "Rest your pointer over Eave to inspect hidden menu bar apps.",
+                isOn: $settings.expandOnEaveHover.animation(EaveMotion.microSpring)
+            )
+            .onChange(of: settings.expandOnEaveHover) { _, _ in
+                coordinator.syncHoverSettings()
+            }
+
+            if settings.expandOnEaveHover {
+                EaveCardDivider()
+
+                HStack(spacing: 10) {
+                    DisplayStyleCard(
+                        mode: .secondRow,
+                        title: "Second Row",
+                        subtitle: "Floating tray below menu bar",
+                        isSelected: settings.hoverDisplayMode == .secondRow
+                    ) {
+                        withAnimation(EaveMotion.microSpring) {
+                            settings.hoverDisplayMode = .secondRow
+                        }
+                        coordinator.syncHoverSettings()
+                    }
+
+                    DisplayStyleCard(
+                        mode: .inline,
+                        title: "Inline",
+                        subtitle: "Expand directly in macOS bar",
+                        isSelected: settings.hoverDisplayMode == .inline
+                    ) {
+                        withAnimation(EaveMotion.microSpring) {
+                            settings.hoverDisplayMode = .inline
+                        }
+                        coordinator.syncHoverSettings()
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .transition(.opacity)
+
+                EaveCardDivider()
+
+                EaveSettingsSliderRow(
+                    "Hover delay",
+                    subtitle: "Time pointer rests on the Eave icon before opening.",
+                    value: $settings.hoverDelaySeconds,
+                    in: 0.10...1.00,
+                    step: 0.05,
+                    valueText: String(format: "%.2fs", settings.hoverDelaySeconds)
+                )
+
+                if settings.hoverDisplayMode == .secondRow {
+                    EaveCardDivider()
+
+                    HStack(alignment: .center, spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Overflow layout")
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundStyle(.primary)
+                            Text(
+                                settings.secondRowLayoutMode == .horizontalScroll
+                                    ? "Single sleek row with horizontal swipe."
+                                    : "Wrap extra icons onto new rows automatically."
+                            )
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        EaveSegmentedControl(
+                            items: [
+                                (.horizontalScroll, "Scroll"),
+                                (.multiRow, "Multi-Row")
+                            ],
+                            selection: Binding(
+                                get: { settings.secondRowLayoutMode },
+                                set: {
+                                    settings.secondRowLayoutMode = $0
+                                    coordinator.syncHoverSettings()
+                                }
+                            )
+                        )
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+
+                    EaveCardDivider()
+
+                    EaveSettingsSliderRow(
+                        "Items per row",
+                        value: Binding(
+                            get: { Double(settings.secondRowItemsPerRow) },
+                            set: { settings.secondRowItemsPerRow = Int($0.rounded()) }
+                        ),
+                        in: Double(EaveSettings.secondRowItemsPerRowRange.lowerBound)...Double(EaveSettings.secondRowItemsPerRowRange.upperBound),
+                        step: 1,
+                        valueText: "\(settings.secondRowItemsPerRow) / row"
+                    ) {
+                        Button("Preview") {
+                            coordinator.showSecondRowBar(pinnedForPreview: true)
+                        }
+                        .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+                    }
+                    .onChange(of: settings.secondRowItemsPerRow) { _, _ in
+                        coordinator.syncHoverSettings()
+                    }
+                }
+            }
+        }
+    }
+
+    private var densityCard: some View {
+        EaveSettingsCard("Density") {
             Button {
                 withAnimation(EaveMotion.microSpring) {
                     showSpacingOptions.toggle()
@@ -1303,19 +958,25 @@ private struct AdvancedSettingsTab: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("System icon spacing")
-                            .font(.system(size: 13))
+                            .font(.system(size: 13, weight: .regular))
                             .foregroundStyle(.primary)
-                        Text("Adjust the gap between menu bar icons. Apps update after relaunch; system icons after you log out.")
+                        Text("Fine-tune macOS menu bar gap and selection padding.")
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
+
                     Spacer()
+
                     Text("\(Int(spacingValue))pt · \(Int(paddingValue))pt")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7.5)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(EavePalette.pillFill(colorScheme)))
+
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(showSpacingOptions ? 90 : 0))
                 }
@@ -1326,92 +987,85 @@ private struct AdvancedSettingsTab: View {
             .buttonStyle(.plain)
 
             if showSpacingOptions {
-                spacingSubSection
-                    .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
-            }
-        }
-    }
+                EaveCardDivider()
 
-    private var spacingSubSection: some View {
-        EaveSettingsSubSection {
-            menuBarSpacingPreview
-                .padding(.horizontal, 12)
-                .padding(.top, 11)
-                .padding(.bottom, 4)
+                menuBarSpacingPreview
+                    .padding(.horizontal, 14)
+                    .padding(.top, 11)
+                    .padding(.bottom, 4)
 
-            EaveSettingsSliderRow(
-                "Icon spacing",
-                value: $spacingValue,
-                in: 4...20,
-                step: 1,
-                valueText: "\(Int(spacingValue)) pt",
-                inset: true
-            )
+                EaveSettingsSliderRow(
+                    "Icon spacing",
+                    value: $spacingValue,
+                    in: 4...20,
+                    step: 1,
+                    valueText: "\(Int(spacingValue)) pt"
+                )
 
-            EaveCardDivider(leadingInset: 12)
+                EaveCardDivider()
 
-            EaveSettingsSliderRow(
-                "Selection padding",
-                value: $paddingValue,
-                in: 2...16,
-                step: 1,
-                valueText: "\(Int(paddingValue)) pt",
-                inset: true
-            )
+                EaveSettingsSliderRow(
+                    "Selection padding",
+                    value: $paddingValue,
+                    in: 2...16,
+                    step: 1,
+                    valueText: "\(Int(paddingValue)) pt"
+                )
 
-            HStack(spacing: 8) {
-                Button {
-                    coordinator.spacingManager.apply(
-                        spacing: Int(spacingValue),
-                        selectionPadding: Int(paddingValue)
-                    )
-                    withAnimation(EaveMotion.microSpring) {
-                        appliedFeedback = true
-                    }
-                    Task {
-                        try? await Task.sleep(nanoseconds: 2_600_000_000)
-                        withAnimation(EaveMotion.hover) {
-                            appliedFeedback = false
+                HStack(spacing: 8) {
+                    Button {
+                        coordinator.spacingManager.apply(
+                            spacing: Int(spacingValue),
+                            selectionPadding: Int(paddingValue)
+                        )
+                        withAnimation(EaveMotion.microSpring) {
+                            appliedFeedback = true
+                        }
+                        Task {
+                            try? await Task.sleep(nanoseconds: 2_600_000_000)
+                            withAnimation(EaveMotion.hover) {
+                                appliedFeedback = false
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            if appliedFeedback {
+                                Image(systemName: "checkmark")
+                                    .font(.system(size: 10, weight: .semibold))
+                            }
+                            Text(appliedFeedback ? "Applied" : "Apply Spacing")
                         }
                     }
-                } label: {
-                    HStack(spacing: 5) {
-                        if appliedFeedback {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 10, weight: .bold))
+                    .buttonStyle(EaveProminentButtonStyle(isConfirmed: appliedFeedback))
+
+                    Button("Reset Default") {
+                        coordinator.spacingManager.resetToSystemDefault()
+                        withAnimation(EaveMotion.microSpring) {
+                            spacingValue = 10
+                            paddingValue = 8
                         }
-                        Text(appliedFeedback ? "Applied" : "Apply Spacing")
                     }
+                    .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+
+                    Spacer()
                 }
-                .buttonStyle(EaveProminentButtonStyle(isConfirmed: appliedFeedback))
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
 
-                Button("Reset Default") {
-                    coordinator.spacingManager.resetToSystemDefault()
-                    withAnimation(EaveMotion.microSpring) {
-                        spacingValue = 10
-                        paddingValue = 8
-                    }
+                HStack(alignment: .top, spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 1)
+                    Text("Third-party apps pick up new spacing after relaunching; built-in macOS items require signing out.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(EaveSecondaryButtonStyle())
-
-                Spacer()
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 4)
-
-            HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "info.circle")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 1)
-                Text("Third-party apps pick up new spacing after relaunching. Built-in macOS menu bar items (Wi-Fi, Battery, Clock) require logging out and signing back in.")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
         }
     }
 
@@ -1427,7 +1081,7 @@ private struct AdvancedSettingsTab: View {
             HStack(spacing: max(2, spacingValue * 0.65)) {
                 ForEach(Array(previewSymbols.enumerated()), id: \.offset) { index, sym in
                     Image(systemName: sym)
-                        .font(.system(size: 11.5, weight: .medium))
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(.primary.opacity(index == 2 ? 0.95 : 0.65))
                         .padding(.horizontal, max(2, paddingValue * 0.5))
                         .padding(.vertical, 3.5)
@@ -1444,138 +1098,636 @@ private struct AdvancedSettingsTab: View {
         .padding(.vertical, 7)
         .background(
             RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                .fill(EavePalette.cardFill(colorScheme))
+                .fill(EavePalette.insetFill(colorScheme))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                .strokeBorder(EavePalette.cardBorder(colorScheme), lineWidth: hairline)
+                .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
         )
     }
+}
 
-    private var notchBridgeCard: some View {
-        EaveSettingsCard("Developer · Script & App Signals", subtitle: "NotchBridge local automation API") {
-            EaveSettingsToggleRow(
-                "Accept signals from scripts and apps",
-                subtitle: "Lets local scripts, CLIs, and apps show an icon, colored dot, or count in the notch, with an optional click link.",
-                isOn: $settings.enableNotchBridge.animation(EaveMotion.microSpring)
+private struct DisplayStyleCard: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.eaveHairline) private var hairline
+
+    let mode: HoverDisplayMode
+    let title: String
+    let subtitle: String
+    let isSelected: Bool
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    private var selectedBorderColor: Color {
+        colorScheme == .dark ? Color.white.opacity(0.88) : Color(red: 0.12, green: 0.125, blue: 0.14)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 9) {
+                wireframe
+                    .frame(height: 50)
+                    .frame(maxWidth: .infinity)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .fill(colorScheme == .dark ? Color(white: 0.085) : Color(red: 0.935, green: 0.94, blue: 0.95))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(0.07), lineWidth: hairline)
+                    )
+
+                HStack(alignment: .bottom, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        Text(title)
+                            .font(.system(size: 12.5, weight: isSelected ? .medium : .regular))
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                        Text(subtitle)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 2)
+
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(selectedBorderColor)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
+            }
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? (colorScheme == .dark ? Color.white.opacity(0.05) : Color.white)
+                            : (isHovered ? Color.primary.opacity(0.03) : EavePalette.insetFill(colorScheme))
+                    )
             )
-            .onChange(of: settings.enableNotchBridge) { _, _ in
+            .overlay(
+                RoundedRectangle(cornerRadius: 9.5, style: .continuous)
+                    .strokeBorder(
+                        isSelected ? selectedBorderColor : EavePalette.insetBorder(colorScheme),
+                        lineWidth: isSelected ? 1.5 : hairline
+                    )
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 9.5, style: .continuous))
+        }
+        .buttonStyle(EaveTactileButtonStyle(pressedScale: 0.98))
+        .onHover { hovering in
+            withAnimation(EaveMotion.hover) {
+                isHovered = hovering
+            }
+        }
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private var wireframe: some View {
+        let anchorColor = colorScheme == .dark ? Color.white.opacity(0.88) : Color.black.opacity(0.75)
+        let dotColor = Color.primary.opacity(0.28)
+
+        switch mode {
+        case .secondRow:
+            VStack(alignment: .trailing, spacing: 6) {
+                // Miniature top menu bar strip
+                HStack(spacing: 4) {
+                    Spacer()
+                    Capsule()
+                        .fill(anchorColor)
+                        .frame(width: 9, height: 3.5)
+                    Circle().fill(dotColor).frame(width: 3.5, height: 3.5)
+                    Circle().fill(dotColor).frame(width: 3.5, height: 3.5)
+                }
+
+                // Floating Second Row pill
+                HStack(spacing: 4) {
+                    ForEach(0..<5, id: \.self) { idx in
+                        RoundedRectangle(cornerRadius: 3, style: .continuous)
+                            .fill(idx == 1 ? anchorColor.opacity(0.85) : Color.primary.opacity(0.22))
+                            .frame(width: 11, height: 11)
+                    }
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4.5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.10) : Color.white)
+                        .shadow(color: Color.black.opacity(0.08), radius: 2, y: 1)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+                )
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+
+        case .inline:
+            VStack {
+                HStack(spacing: 4) {
+                    Spacer()
+                    Circle().fill(dotColor).frame(width: 3.5, height: 3.5)
+                    Circle().fill(dotColor).frame(width: 3.5, height: 3.5)
+                    Circle().fill(dotColor).frame(width: 3.5, height: 3.5)
+                    Rectangle()
+                        .fill(Color.primary.opacity(0.22))
+                        .frame(width: 1, height: 7)
+                    Capsule()
+                        .fill(anchorColor)
+                        .frame(width: 9, height: 3.5)
+                    Circle().fill(dotColor).frame(width: 3.5, height: 3.5)
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.white.opacity(0.07) : Color.white.opacity(0.85))
+                )
+                Spacer(minLength: 0)
+            }
+            .padding(8)
+        }
+    }
+}
+
+// MARK: - Notch Tab (Unified Stage + Notifications + Watched Apps + NotchBridge)
+
+private struct NotchSettingsTab: View {
+    @Environment(\.eaveHairline) private var hairline
+    let coordinator: AppCoordinator
+    @Bindable var settings: EaveSettings
+    @Environment(\.colorScheme) private var colorScheme
+
+    enum PreviewStyle: String, CaseIterable {
+        case dot = "Dot"
+        case badge = "Badge"
+        case wave = "Wave"
+    }
+
+    @State private var previewStyle: PreviewStyle = .wave
+    @State private var showCustomBundleInput = false
+    @State private var newBundleID: String = ""
+    @State private var showBridgeDetails = false
+    @State private var copiedURL = false
+    @State private var copiedNotif = false
+
+    private let sampleURL = "open -g \"eave://notify?id=demo&symbol=sparkles&accent=%2334C759&url=eave://settings\""
+
+    init(coordinator: AppCoordinator) {
+        self.coordinator = coordinator
+        self._settings = Bindable(coordinator.settings)
+    }
+
+    private var runningRegularApps: [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
+            .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EavePageHeader(
+                title: "Notch",
+                subtitle: "Quiet hardware-height signals, watched apps, and local script automation."
+            )
+
+            notchStageAndAlertsCard
+            watchedAppsCard
+            notchBridgeCard
+
+            HStack {
+                RestoreDefaultsButton {
+                    withAnimation(EaveMotion.microSpring) {
+                        settings.resetNotchAlerts()
+                    }
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private var notchStageAndAlertsCard: some View {
+        EaveSettingsCard {
+            // Hardware notch live stage
+            VStack(spacing: 10) {
+                ZStack(alignment: .top) {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: colorScheme == .dark
+                                    ? [Color(red: 0.095, green: 0.105, blue: 0.125), Color(red: 0.065, green: 0.07, blue: 0.08)]
+                                    : [Color(red: 0.90, green: 0.915, blue: 0.94), Color(red: 0.945, green: 0.95, blue: 0.965)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(height: 54)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
+                        )
+
+                    miniNotchSilhouette
+                }
+
+                HStack(spacing: 8) {
+                    EaveSegmentedControl(
+                        items: PreviewStyle.allCases.map { ($0, $0.rawValue) },
+                        selection: $previewStyle
+                    )
+
+                    Spacer()
+
+                    Button("Preview in Notch") {
+                        triggerSelectedNotchPreview()
+                    }
+                    .buttonStyle(EaveProminentButtonStyle())
+                    .disabled(!settings.enableNotchPeek && !settings.enableNotchBridge)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+
+            EaveCardDivider()
+
+            EaveSettingsToggleRow(
+                "Show hidden app notifications",
+                subtitle: "Briefly surface icon and unread count when a watched app updates.",
+                isOn: $settings.enableNotchPeek.animation(EaveMotion.microSpring)
+            )
+            .onChange(of: settings.enableNotchPeek) { _, _ in
                 coordinator.signalHub.syncSettings()
             }
 
-            if settings.enableNotchBridge {
+            if settings.enableNotchPeek {
                 EaveCardDivider()
 
-                Button {
-                    withAnimation(EaveMotion.microSpring) {
-                        showBridgeDetails.toggle()
+                EaveSettingsSliderRow(
+                    "Alert duration",
+                    subtitle: "How long a notch alert stays visible before retracting.",
+                    value: $settings.peekDurationSeconds,
+                    in: 2.0...10.0,
+                    step: 0.5,
+                    valueText: String(format: "%.1fs", settings.peekDurationSeconds)
+                )
+            }
+        }
+    }
+
+    private var miniNotchSilhouette: some View {
+        let isActive = settings.enableNotchPeek || settings.enableNotchBridge
+        return HStack(spacing: 0) {
+            if isActive {
+                Group {
+                    switch previewStyle {
+                    case .dot:
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                    case .badge:
+                        Image(systemName: "bell.fill")
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.88))
+                    case .wave:
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                }
+                .frame(width: 28)
+                .transition(.opacity)
+            }
+
+            Circle()
+                .fill(Color(white: 0.14))
+                .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 0.5))
+                .frame(width: 5.5, height: 5.5)
+                .frame(width: 78)
+
+            if isActive {
+                Group {
+                    switch previewStyle {
+                    case .dot:
+                        Circle()
+                            .fill(Color(eaveHex: "#34C759"))
+                            .frame(width: 6.5, height: 6.5)
+                    case .badge:
+                        Text("3")
+                            .font(EaveTypography.badgeFont(size: 11, weight: "Fredoka-Regular"))
+                            .foregroundStyle(Color(eaveHex: "#FF453A"))
+                    case .wave:
+                        HStack(spacing: 2) {
+                            Capsule().fill(Color(eaveHex: "#38BDF8")).frame(width: 2, height: 6)
+                            Capsule().fill(Color(eaveHex: "#38BDF8")).frame(width: 2, height: 10)
+                            Capsule().fill(Color(eaveHex: "#38BDF8")).frame(width: 2, height: 7)
+                        }
+                    }
+                }
+                .frame(width: 28)
+                .transition(.opacity)
+            }
+        }
+        .frame(height: 24)
+        .padding(.horizontal, 8)
+        .background(
+            NotchShape(topCornerRadius: 6.5, bottomCornerRadius: 9.5)
+                .fill(Color.black)
+                .overlay(
+                    NotchBottomRimShape(topCornerRadius: 6.5, bottomCornerRadius: 9.5)
+                        .stroke(.white.opacity(0.12), lineWidth: 0.5)
+                )
+        )
+        .animation(EaveMotion.notchMorph, value: isActive)
+        .animation(EaveMotion.microSpring, value: previewStyle)
+    }
+
+    private func triggerSelectedNotchPreview() {
+        switch previewStyle {
+        case .dot:
+            if settings.enableNotchBridge,
+               let url = URL(string: "eave://notify?id=demo-dot&symbol=checkmark.circle.fill&accent=%2334C759&url=eave://settings") {
+                coordinator.handleIncomingURL(url)
+            } else {
+                coordinator.signalHub.sendTestPeek()
+            }
+        case .badge:
+            if settings.enableNotchBridge,
+               let url = URL(string: "eave://notify?id=demo-badge&symbol=bell.fill&badge=3&accent=%23FF453A&url=eave://settings") {
+                coordinator.handleIncomingURL(url)
+            } else {
+                coordinator.signalHub.sendTestPeek()
+            }
+        case .wave:
+            if settings.enableNotchBridge,
+               let url = URL(string: "eave://notify?id=demo-ambient&mode=ambient&style=wave&symbol=sparkles&accent=%2338BDF8&url=eave://settings") {
+                coordinator.handleIncomingURL(url)
+            } else {
+                coordinator.signalHub.sendTestPeek()
+            }
+        }
+    }
+
+    private var watchedAppsCard: some View {
+        EaveSettingsCard("Watched Apps") {
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Automatically watch hidden apps")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(.primary)
+                    Text(
+                        settings.watchHiddenAppsAutomatically
+                            ? "Tracking \(coordinator.signalHub.discoveredHiddenBundleIDs.count) hidden · \(settings.watchedBundleIDs.count) pinned."
+                            : "Only pinned apps are watched · \(settings.watchedBundleIDs.count) pinned."
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                }
+
+                Spacer(minLength: 6)
+
+                Menu {
+                    ForEach(runningRegularApps, id: \.processIdentifier) { app in
+                        if let id = app.bundleIdentifier {
+                            Button(app.localizedName ?? id) {
+                                withAnimation(EaveMotion.microSpring) {
+                                    settings.addWatchedBundleID(id)
+                                }
+                            }
+                        }
+                    }
+
+                    Divider()
+
+                    Button("Enter Custom Bundle ID…") {
+                        withAnimation(EaveMotion.microSpring) {
+                            showCustomBundleInput = true
+                        }
                     }
                 } label: {
-                    HStack {
-                        Text("Protocol & Simulator")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.tertiary)
-                            .rotationEffect(.degrees(showBridgeDetails ? 90 : 0))
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 9.5, weight: .medium))
+                        Text("Add App")
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9.5)
+                }
+                .menuStyle(.button)
+                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+                .fixedSize()
+
+                Toggle("Automatically watch hidden apps", isOn: $settings.watchHiddenAppsAutomatically)
+                    .labelsHidden()
+                    .toggleStyle(EaveSwitchToggleStyle())
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+
+            if showCustomBundleInput {
+                EaveCardDivider()
+                HStack(spacing: 8) {
+                    TextField("Bundle ID (e.g. com.tinyspeck.slackmacgap)", text: $newBundleID)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                        .onSubmit {
+                            addCustomBundleID()
+                        }
+
+                    Button("Add") {
+                        addCustomBundleID()
+                    }
+                    .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+                    .disabled(newBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    Button {
+                        withAnimation(EaveMotion.microSpring) {
+                            showCustomBundleInput = false
+                            newBundleID = ""
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 9.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+            }
+
+            if !settings.watchedBundleIDs.isEmpty {
+                ForEach(settings.watchedBundleIDs, id: \.self) { bundleID in
+                    EaveCardDivider()
+                    WatchedAppRow(bundleID: bundleID) {
+                        withAnimation(EaveMotion.microSpring) {
+                            settings.removeWatchedBundleID(bundleID)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func addCustomBundleID() {
+        let trimmed = newBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        withAnimation(EaveMotion.microSpring) {
+            settings.addWatchedBundleID(trimmed)
+            newBundleID = ""
+            showCustomBundleInput = false
+        }
+    }
+
+    private var notchBridgeCard: some View {
+        EaveSettingsCard("Automation") {
+            HStack(alignment: .center, spacing: 10) {
+                Button {
+                    if settings.enableNotchBridge {
+                        withAnimation(EaveMotion.microSpring) {
+                            showBridgeDetails.toggle()
+                        }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2.5) {
+                        HStack(spacing: 7) {
+                            Text("NotchBridge API")
+                                .font(.system(size: 13, weight: .regular))
+                                .foregroundStyle(.primary)
+
+                            Text("eave://notify")
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6.5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(EavePalette.pillFill(colorScheme)))
+                        }
+
+                        Text("Accept local signals from shell scripts, CLIs, and agent hooks.")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
 
-                if showBridgeDetails {
-                    notchBridgeDetailsSubSection
-                        .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
+                Toggle("NotchBridge API", isOn: $settings.enableNotchBridge.animation(EaveMotion.microSpring))
+                    .labelsHidden()
+                    .toggleStyle(EaveSwitchToggleStyle())
+                    .onChange(of: settings.enableNotchBridge) { _, enabled in
+                        coordinator.signalHub.syncSettings()
+                        if !enabled { showBridgeDetails = false }
+                    }
+
+                if settings.enableNotchBridge {
+                    Button {
+                        withAnimation(EaveMotion.microSpring) {
+                            showBridgeDetails.toggle()
+                        }
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.tertiary)
+                            .rotationEffect(.degrees(showBridgeDetails ? 90 : 0))
+                            .frame(width: 18, height: 18)
+                    }
+                    .buttonStyle(.plain)
+                    .help(showBridgeDetails ? "Hide Protocol & Simulator" : "Show Protocol & Simulator")
                 }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+
+            if settings.enableNotchBridge && showBridgeDetails {
+                EaveCardDivider()
+                notchBridgeDetailsContent
+                    .transition(.opacity)
             }
         }
     }
 
-    private var notchBridgeDetailsSubSection: some View {
-        EaveSettingsSubSection {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("URL Scheme")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    copyButton(isCopied: copiedURL) {
-                        copyToClipboard(sampleURL)
-                        triggerCopied($copiedURL)
-                    }
+    private var notchBridgeDetailsContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("URL Scheme")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                copyButton(isCopied: copiedURL) {
+                    copyToClipboard(sampleURL)
+                    triggerCopied($copiedURL)
                 }
-
-                Text(sampleURL)
-                    .font(.system(size: 10.5, design: .monospaced))
-                    .foregroundStyle(.primary.opacity(0.86))
-                    .textSelection(.enabled)
-                    .padding(9.5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(EavePalette.cardFill(colorScheme))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(EavePalette.cardBorder(colorScheme), lineWidth: hairline)
-                    )
-
-                HStack {
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text("App notification name")
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
-                        Text(NotchBridge.distributedNotificationName.rawValue)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.primary.opacity(0.84))
-                            .textSelection(.enabled)
-                    }
-                    Spacer()
-                    copyButton(isCopied: copiedNotif) {
-                        copyToClipboard(NotchBridge.distributedNotificationName.rawValue)
-                        triggerCopied($copiedNotif)
-                    }
-                }
-
-                HStack(spacing: 7) {
-                    Button("Test Dot") {
-                        if let url = URL(string: "eave://notify?id=demo-dot&symbol=checkmark.circle.fill&accent=%2334C759&url=eave://settings") {
-                            coordinator.handleIncomingURL(url)
-                        }
-                    }
-                    .buttonStyle(EaveProminentButtonStyle())
-
-                    Button("Test Badge") {
-                        if let url = URL(string: "eave://notify?id=demo-badge&symbol=bell.fill&badge=3&accent=%23FF453A&url=eave://settings") {
-                            coordinator.handleIncomingURL(url)
-                        }
-                    }
-                    .buttonStyle(EaveSecondaryButtonStyle())
-
-                    Button("Test Wave") {
-                        if let url = URL(string: "eave://notify?id=demo-ambient&mode=ambient&style=wave&symbol=sparkles&accent=%2338BDF8&url=eave://settings") {
-                            coordinator.handleIncomingURL(url)
-                        }
-                    }
-                    .buttonStyle(EaveSecondaryButtonStyle())
-
-                    Button("Clear") {
-                        if let url = URL(string: "eave://clear?id=demo-ambient") {
-                            coordinator.handleIncomingURL(url)
-                        }
-                    }
-                    .buttonStyle(EaveSecondaryButtonStyle())
-
-                    Spacer()
-                }
-                .padding(.top, 2)
             }
-            .padding(12)
+
+            Text(sampleURL)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(.primary.opacity(0.86))
+                .textSelection(.enabled)
+                .padding(9.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(EavePalette.insetFill(colorScheme))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
+                )
+
+            HStack {
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text("App notification name")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text(NotchBridge.distributedNotificationName.rawValue)
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.primary.opacity(0.84))
+                        .textSelection(.enabled)
+                }
+                Spacer()
+                copyButton(isCopied: copiedNotif) {
+                    copyToClipboard(NotchBridge.distributedNotificationName.rawValue)
+                    triggerCopied($copiedNotif)
+                }
+            }
+
+            HStack(spacing: 7) {
+                Button("Test Dot") {
+                    if let url = URL(string: "eave://notify?id=demo-dot&symbol=checkmark.circle.fill&accent=%2334C759&url=eave://settings") {
+                        coordinator.handleIncomingURL(url)
+                    }
+                }
+                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+
+                Button("Test Badge") {
+                    if let url = URL(string: "eave://notify?id=demo-badge&symbol=bell.fill&badge=3&accent=%23FF453A&url=eave://settings") {
+                        coordinator.handleIncomingURL(url)
+                    }
+                }
+                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+
+                Button("Test Wave") {
+                    if let url = URL(string: "eave://notify?id=demo-ambient&mode=ambient&style=wave&symbol=sparkles&accent=%2338BDF8&url=eave://settings") {
+                        coordinator.handleIncomingURL(url)
+                    }
+                }
+                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+
+                Button("Clear") {
+                    if let url = URL(string: "eave://clear?id=demo-ambient") {
+                        coordinator.handleIncomingURL(url)
+                    }
+                }
+                .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+
+                Spacer()
+            }
+            .padding(.top, 2)
         }
+        .padding(14)
     }
 
     private func copyButton(isCopied: Bool, action: @escaping () -> Void) -> some View {
@@ -1614,5 +1766,191 @@ private struct AdvancedSettingsTab: View {
                 flag.wrappedValue = false
             }
         }
+    }
+}
+
+private struct WatchedAppRow: View {
+    let bundleID: String
+    let onRemove: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        let resolved = AppIconService.shared.resolve(
+            bundleIdentifier: bundleID,
+            fallbackSymbol: "app.fill",
+            fallbackAccentHex: nil
+        )
+        let appName = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+            .map { $0.deletingPathExtension().lastPathComponent } ?? bundleID
+
+        HStack(spacing: 11) {
+            if let img = resolved.image {
+                Image(nsImage: img)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 22, height: 22)
+            } else {
+                Image(systemName: "app")
+                    .frame(width: 22, height: 22)
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(appName)
+                    .font(.system(size: 12.5, weight: .regular))
+                Text(bundleID)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(.tertiary)
+            }
+
+            Spacer()
+
+            Button(role: .destructive) {
+                onRemove()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(isHovered ? .primary : .tertiary)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(Color.primary.opacity(isHovered ? 0.08 : 0.0)))
+            }
+            .buttonStyle(EaveTactileButtonStyle(pressedScale: 0.88))
+            .accessibilityLabel("Stop watching \(appName)")
+            .help("Stop watching \(appName)")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8.5)
+        .onHover { hovering in
+            withAnimation(EaveMotion.hover) {
+                isHovered = hovering
+            }
+        }
+    }
+}
+
+// MARK: - Shortcuts Tab
+
+private struct ShortcutsSettingsTab: View {
+    @Environment(\.eaveHairline) private var hairline
+    @Environment(\.colorScheme) private var colorScheme
+    let coordinator: AppCoordinator
+    @State private var errors: [HotKeyAction: String] = [:]
+
+    private func message(for error: AppCoordinator.HotKeyUpdateError) -> String {
+        switch error {
+        case .missingModifier: "Add ⌘, ⌥ or ⌃"
+        case .duplicate(let other): "Already used by \(other.title)"
+        case .unavailable: "Taken by another app"
+        }
+    }
+
+    private func subtitle(for action: HotKeyAction) -> String {
+        switch action {
+        case .toggleHidden: "Expand or collapse hidden menu bar items inline."
+        case .openSearch: "Open the keyboard-first menu bar search palette."
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            EavePageHeader(
+                title: "Shortcuts",
+                subtitle: "Global keyboard shortcuts and a compact reference for clicks and gestures."
+            )
+
+            EaveSettingsCard("Global Shortcuts") {
+                ForEach(Array(HotKeyAction.allCases.enumerated()), id: \.element.id) { index, action in
+                    if index > 0 {
+                        EaveCardDivider()
+                    }
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(action.title)
+                                .font(.system(size: 13, weight: .regular))
+                            Text(subtitle(for: action))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Spacer()
+
+                        VStack(alignment: .trailing, spacing: 3) {
+                            HotKeyRecorderView(
+                                combo: coordinator.settings.hotKey(for: action),
+                                onRecordingChanged: { coordinator.setHotKeysSuspended($0) }
+                            ) { newCombo in
+                                withAnimation(EaveMotion.microSpring) {
+                                    errors[action] = coordinator.updateHotKey(newCombo, for: action).map(message(for:))
+                                }
+                            }
+                            if let error = errors[action] {
+                                Text(error)
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(.red)
+                                    .transition(.opacity)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                }
+            }
+
+            EaveSettingsCard("Gestures & Clicks") {
+                VStack(spacing: 0) {
+                    HStack(spacing: 0) {
+                        gestureCell(
+                            gesture: "Left-click Eave",
+                            description: "Expand or collapse hidden items inline in the menu bar."
+                        )
+                        Rectangle()
+                            .fill(EavePalette.divider(colorScheme))
+                            .frame(width: hairline)
+                        gestureCell(
+                            gesture: "Hover Eave",
+                            description: "Reveal hidden items inline or in the floating Second Row."
+                        )
+                    }
+
+                    EaveCardDivider(leadingInset: 0)
+
+                    HStack(spacing: 0) {
+                        gestureCell(
+                            gesture: "Right-click icon",
+                            description: "In the Second Row, open an app's menu bar menu directly."
+                        )
+                        Rectangle()
+                            .fill(EavePalette.divider(colorScheme))
+                            .frame(width: hairline)
+                        gestureCell(
+                            gesture: "⌘ + Drag icon",
+                            description: "Show the • divider, then ⌘-drag icons to its left to hide them."
+                        )
+                    }
+                }
+            }
+
+            HStack {
+                RestoreDefaultsButton(title: "Restore Default Shortcuts") {
+                    coordinator.settings.resetHotKeys()
+                    coordinator.hotKeyManager.register(settings: coordinator.settings)
+                    errors.removeAll()
+                }
+                Spacer()
+            }
+        }
+    }
+
+    private func gestureCell(gesture: String, description: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            EaveKeycap(label: gesture, fontSize: 10.5, horizontalPadding: 7, verticalPadding: 3)
+            Text(description)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

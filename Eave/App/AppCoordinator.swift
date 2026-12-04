@@ -88,7 +88,7 @@ final class AppCoordinator {
 
         if let handoff = autoUpdater.takeStartupHandoff(), handoff.settingsWindowOpen {
             if let tabRaw = handoff.selectedSettingsTab,
-               let tab = SettingsView.SettingsTab(rawValue: tabRaw) {
+               let tab = SettingsView.SettingsTab.fromHandoff(tabRaw) {
                 selectedSettingsTab = tab
             }
             DispatchQueue.main.async { [weak self] in
@@ -254,7 +254,7 @@ final class AppCoordinator {
     func openSettingsWindow() {
         if settingsWindow == nil {
             let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 720, height: 540),
+                contentRect: NSRect(x: 0, y: 0, width: 740, height: 540),
                 styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                 backing: .buffered,
                 defer: false
