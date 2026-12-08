@@ -168,6 +168,12 @@ enum EavePalette {
             ? Color.white.opacity(0.075)
             : Color.black.opacity(0.055)
     }
+
+    static func topRim(_ scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color.white.opacity(0.08)
+            : Color.white.opacity(0.85)
+    }
 }
 
 // MARK: - Tactile Button Styles
@@ -271,11 +277,11 @@ private struct EaveProminentButtonBody: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(
-                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(fillColor)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .strokeBorder(
                         Color.white.opacity(colorScheme == .dark ? 0.0 : 0.12),
                         lineWidth: 0.5
@@ -326,7 +332,7 @@ private struct EaveSecondaryButtonBody: View {
             .padding(.horizontal, compact ? 9.5 : 11.5)
             .padding(.vertical, compact ? 4.5 : 6)
             .background(
-                RoundedRectangle(cornerRadius: compact ? 6.5 : 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 6 : 8, style: .continuous)
                     .fill(
                         colorScheme == .dark
                             ? Color.white.opacity(isHovered ? 0.10 : 0.055)
@@ -334,7 +340,18 @@ private struct EaveSecondaryButtonBody: View {
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: compact ? 6.5 : 7.5, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 6 : 8, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [EavePalette.topRim(colorScheme), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        ),
+                        lineWidth: 0.5
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: compact ? 6 : 8, style: .continuous)
                     .strokeBorder(Color.primary.opacity(strokeOpacity), lineWidth: hairline)
             )
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
@@ -425,7 +442,7 @@ struct EaveSettingsCard<Content: View>: View {
                 content()
             }
             .background(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(EavePalette.cardFill(colorScheme))
                     .shadow(
                         color: Color.black.opacity(colorScheme == .dark ? 0.0 : 0.035),
@@ -434,7 +451,18 @@ struct EaveSettingsCard<Content: View>: View {
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [EavePalette.topRim(colorScheme), .clear],
+                            startPoint: .top,
+                            endPoint: .center
+                        ),
+                        lineWidth: 0.5
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(EavePalette.cardBorder(colorScheme, contrast: contrast), lineWidth: hairline)
             )
         }
@@ -454,11 +482,11 @@ struct EaveSettingsSubSection<Content: View>: View {
             content()
         }
         .background(
-            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(EavePalette.insetFill(colorScheme))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(EavePalette.insetBorder(colorScheme, contrast: contrast), lineWidth: hairline)
         )
         .padding(.horizontal, 10)
