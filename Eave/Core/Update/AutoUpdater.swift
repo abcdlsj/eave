@@ -216,12 +216,17 @@ final class AutoUpdater {
             ?? (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
             ?? "0.0.0"
 
+        #if DEBUG
         let envVersion = environment["EAVE_UPDATE_TEST_VERSION"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let rawVer = (envVersion?.isEmpty == false) ? envVersion! : bundleVersion
+        #else
+        let rawVer = bundleVersion
+        #endif
         let parsedVer = Self.parseSemver(rawVer)
         let displayVer = parsedVer?.description ?? rawVer
 
+        #if DEBUG
         let envManifest = environment["EAVE_UPDATE_MANIFEST_URL"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let custom = envManifest, !custom.isEmpty {
@@ -235,6 +240,11 @@ final class AutoUpdater {
         let envPubKey = environment["EAVE_UPDATE_TEST_PUBKEY"]?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let pubKeyB64 = (envPubKey?.isEmpty == false) ? envPubKey! : Self.embeddedPublicKeyBase64
+        #else
+        self.manifestURL = "https://github.com/\(Self.repoSlug)/releases/latest/download/latest.json"
+        self.allowLocalhost = false
+        let pubKeyB64 = Self.embeddedPublicKeyBase64
+        #endif
         guard let decodedKey = try? Self.decodeVerifyingKey(pubKeyB64) else {
             preconditionFailure("Embedded updater Ed25519 public key must be valid")
         }
@@ -1173,8 +1183,15 @@ if ! /bin/mv "$NEW_TMP" "$TARGET_APP"; then
   exit 1
 fi
 
-/bin/rm -rf "$OLD_TMP" "$STAGE_DIR" || true
-/usr/bin/open "$TARGET_APP"
+/bin/rm -rf "$OLD_TMP" || true
+if ! /usr/bin/open "$TARGET_APP"; then
+  rc=$?
+  echo "[updater] relaunch failed rc=$rc"
+  /bin/mkdir -p "${HOME}/Library/Logs" 2>/dev/null || true
+  /bin/cp "$LOG_FILE" "${HOME}/Library/Logs/eave-updater.log" 2>/dev/null || true
+  exit "$rc"
+fi
+/bin/rm -rf "$STAGE_DIR" || true
 """#
 
     nonisolated static func spawnDetachedApplyHelper(
