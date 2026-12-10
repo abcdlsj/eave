@@ -383,9 +383,6 @@ final class AppCoordinator {
         menuBarManager.onRequestOpenSettings = { [weak self] in
             self?.openSettingsWindow()
         }
-        menuBarManager.onRequestOpenOnboarding = { [weak self] in
-            self?.openOnboardingWindow()
-        }
         menuBarManager.updateMenuDescriptorProvider = { [weak self] in
             self?.autoUpdater.menuDescriptor
         }

@@ -52,7 +52,6 @@ final class MenuBarManager: NSObject {
     /// Callbacks wired by AppCoordinator for cross-module orchestration.
     var onRequestOpenSearch: (() -> Void)?
     var onRequestOpenSettings: (() -> Void)?
-    var onRequestOpenOnboarding: (() -> Void)?
     var onRequestUpdateAction: (() -> Void)?
     var updateMenuDescriptorProvider: (() -> AutoUpdater.UpdateMenuDescriptor?)?
     var onExpansionChanged: ((Bool) -> Void)?
@@ -501,26 +500,30 @@ final class MenuBarManager: NSObject {
 
     private func presentContextMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
+        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
 
-        func makeItem(title: String, symbol: String, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
+        func makeItem(title: String, symbol: String? = nil, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
             item.target = self
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
+            if let symbol {
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
+                    .withSymbolConfiguration(symbolConfig)
+            }
             return item
         }
 
-        let toggleTitle = isHiddenExpanded ? "Hide Hidden Items" : "Show Hidden Items"
+        let toggleTitle = isHiddenExpanded ? "Hide" : "Show Hidden"
         let toggleSymbol = isHiddenExpanded ? "eye.slash" : "eye"
         let toggleMenuItem = makeItem(title: toggleTitle, symbol: toggleSymbol, action: #selector(menuToggleHidden))
         Self.applyShortcutHint(settings.hotKey(for: .toggleHidden), to: toggleMenuItem)
         menu.addItem(toggleMenuItem)
-        let searchItem = makeItem(title: "Search Menu Bar…", symbol: "magnifyingglass", action: #selector(menuOpenSearch))
+
+        let searchItem = makeItem(title: "Search…", symbol: "magnifyingglass", action: #selector(menuOpenSearch))
         Self.applyShortcutHint(settings.hotKey(for: .openSearch), to: searchItem)
         menu.addItem(searchItem)
 
         menu.addItem(.separator())
 
-        menu.addItem(makeItem(title: "Quick Start Guide…", symbol: "sparkles", action: #selector(menuOpenOnboarding)))
         menu.addItem(makeItem(title: "Settings…", symbol: "gearshape", action: #selector(menuOpenSettings), keyEquivalent: ","))
 
         if let updateDesc = updateMenuDescriptorProvider?() {
@@ -529,9 +532,7 @@ final class MenuBarManager: NSObject {
             menu.addItem(updateItem)
         }
 
-        menu.addItem(.separator())
-
-        menu.addItem(makeItem(title: "Quit Eave", symbol: "power", action: #selector(menuQuit), keyEquivalent: "q"))
+        menu.addItem(makeItem(title: "Quit", action: #selector(menuQuit), keyEquivalent: "q"))
 
         isContextMenuOpen = true
         defer { isContextMenuOpen = false }
@@ -557,7 +558,6 @@ final class MenuBarManager: NSObject {
 
     @objc private func menuToggleHidden() { toggleHidden() }
     @objc private func menuOpenSearch() { onRequestOpenSearch?() }
-    @objc private func menuOpenOnboarding() { onRequestOpenOnboarding?() }
     @objc private func menuOpenSettings() { onRequestOpenSettings?() }
     @objc private func menuTriggerUpdate() { onRequestUpdateAction?() }
     @objc private func menuQuit() { NSApp.terminate(nil) }

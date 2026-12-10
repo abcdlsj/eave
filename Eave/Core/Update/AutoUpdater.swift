@@ -322,35 +322,35 @@ final class AutoUpdater {
         case .idle, .checking:
             return nil
         case .available:
-            let title = status.canApply ? "Update to \(verLabel)…" : "Download \(verLabel)…"
+            let title = status.canApply ? "Update \(verLabel)…" : "Download \(verLabel)…"
             return UpdateMenuDescriptor(title: title, symbol: "arrow.down.circle", isEnabled: true)
         case .downloading:
             return UpdateMenuDescriptor(
-                title: "Downloading \(verLabel)… \(status.progress)%",
+                title: "Downloading… \(status.progress)%",
                 symbol: "arrow.down.circle",
                 isEnabled: false
             )
         case .verifying:
             return UpdateMenuDescriptor(
-                title: "Verifying \(verLabel)…",
+                title: "Verifying…",
                 symbol: "checkmark.shield",
                 isEnabled: false
             )
         case .readyToRestart:
             return UpdateMenuDescriptor(
-                title: "Restart to \(verLabel)",
+                title: "Restart (\(verLabel))",
                 symbol: "arrow.clockwise.circle",
                 isEnabled: true
             )
         case .installing:
             return UpdateMenuDescriptor(
-                title: "Installing \(verLabel)…",
+                title: "Installing…",
                 symbol: "arrow.clockwise.circle",
                 isEnabled: false
             )
         case .error:
             return UpdateMenuDescriptor(
-                title: "Update Failed — Retry",
+                title: "Retry Update",
                 symbol: "exclamationmark.circle",
                 isEnabled: true
             )
