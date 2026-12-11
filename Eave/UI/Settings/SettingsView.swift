@@ -774,6 +774,7 @@ private struct UpdatePill: View {
             pillLabel(dot: .green, text: "Installing…")
         case .error:
             pillLabel(dot: .orange, text: "Update failed")
+                .help(status.error ?? "Update failed")
         case .idle:
             if showUpToDate {
                 pillLabel(dot: .green, text: "Up to date")
@@ -1911,7 +1912,11 @@ private struct ShortcutsSettingsTab: View {
                                     errors[action] = coordinator.updateHotKey(newCombo, for: action).map(message(for:))
                                 }
                             }
-                            if let error = errors[action] {
+                            let displayError = errors[action]
+                                ?? (coordinator.hotKeyRegistrationFailures.contains(action)
+                                    ? message(for: .unavailable)
+                                    : nil)
+                            if let error = displayError {
                                 Text(error)
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(.red)
@@ -1960,8 +1965,7 @@ private struct ShortcutsSettingsTab: View {
 
             HStack {
                 RestoreDefaultsButton(title: "Restore Defaults") {
-                    coordinator.settings.resetHotKeys()
-                    coordinator.hotKeyManager.register(settings: coordinator.settings)
+                    coordinator.resetHotKeysToDefaults()
                     errors.removeAll()
                 }
                 Spacer()

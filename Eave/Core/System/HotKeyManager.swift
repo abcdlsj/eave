@@ -34,10 +34,17 @@ final class HotKeyManager {
         }
     }
 
-    func register(settings: EaveSettings) {
+    /// Registers all shortcuts configured in `settings` and returns the set of actions
+    /// that the system refused (typically because another app already owns the combo).
+    @discardableResult
+    func register(settings: EaveSettings) -> Set<HotKeyAction> {
+        var failed: Set<HotKeyAction> = []
         for action in HotKeyAction.allCases {
-            register(action: action, combo: settings.hotKey(for: action))
+            if !register(action: action, combo: settings.hotKey(for: action)) {
+                failed.insert(action)
+            }
         }
+        return failed
     }
 
     /// Registers (or clears, when `combo` is nil) the global shortcut for `action`.

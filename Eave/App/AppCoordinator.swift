@@ -40,6 +40,7 @@ final class AppCoordinator {
     private(set) var isScanningBarItems: Bool = false
     var selectedSettingsTab: SettingsView.SettingsTab = .general
     private(set) var isRecordingHotKey: Bool = false
+    private(set) var hotKeyRegistrationFailures: Set<HotKeyAction> = []
     private var lastScannedSignature: [String] = []
     private var lastMenuBarScanTime: CFAbsoluteTime = 0
 
@@ -511,14 +512,24 @@ final class AppCoordinator {
                 return .duplicate(other)
             }
             guard hotKeyManager.register(action: action, combo: combo) else {
-                hotKeyManager.register(action: action, combo: previous)
+                if hotKeyManager.register(action: action, combo: previous) {
+                    hotKeyRegistrationFailures.remove(action)
+                } else {
+                    hotKeyRegistrationFailures.insert(action)
+                }
                 return .unavailable
             }
         } else {
             hotKeyManager.register(action: action, combo: nil)
         }
+        hotKeyRegistrationFailures.remove(action)
         settings.setHotKey(combo, for: action)
         return nil
+    }
+
+    func resetHotKeysToDefaults() {
+        settings.resetHotKeys()
+        hotKeyRegistrationFailures = hotKeyManager.register(settings: settings)
     }
 
     /// Call while a shortcut recorder is capturing keys; pass false to restore the saved shortcuts.
@@ -527,7 +538,7 @@ final class AppCoordinator {
         if suspended {
             hotKeyManager.suspendAll()
         } else {
-            hotKeyManager.register(settings: settings)
+            hotKeyRegistrationFailures = hotKeyManager.register(settings: settings)
         }
     }
 
@@ -548,7 +559,7 @@ final class AppCoordinator {
     }
 
     private func wireHotKeys() {
-        hotKeyManager.register(settings: settings)
+        hotKeyRegistrationFailures = hotKeyManager.register(settings: settings)
         hotKeyManager.onTrigger = { [weak self] action in
             guard let self else { return }
             switch action {
