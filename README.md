@@ -23,6 +23,7 @@ A restrained, native macOS menu bar manager with textless Notch signals — buil
 - **Quick Menu Bar Search**: Press `⌥⌘K` to fuzzy-search and trigger any visible or hidden menu bar item from the keyboard.
 - **NotchBridge (Local Automation API)**: Push lightweight visual signals to the notch from shell scripts, AI agent hooks, CLIs, or your own apps via `eave://notify?...` or `DistributedNotificationCenter`.
 - **Appearance & Menu Bar Density**: Live System / Light / Dark appearance sync across Settings and floating panels, plus optional `NSStatusItemSpacing` tuning.
+- **Signed In-App Updates**: Built-in `AutoUpdater` fetches Ed25519-signed `latest.json` manifests from GitHub Releases, verifies archive hashes and bundle signatures locally, and applies atomic `.app` swaps on restart.
 
 <p align="center">
   <img src="docs/assets/settings.png" alt="Eave Settings" width="680" />

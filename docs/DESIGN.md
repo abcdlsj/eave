@@ -23,6 +23,10 @@ Strictly directional dependencies: `App` -> `UI` / `Core` -> `Models`.
 - **`Core/Notch` & `Core/Signals`**:
   - `NotchGeometryResolver`, `NotchStateMachine` (`idle` / `ambient` / `peek`), `NotchPanelController` (non-activating pass-through `NSPanel`).
   - `SignalHub` aggregating `DockBadgeMonitor`, `MenuBarAXWatcher`, and `NotchBridge`.
+- **`Core/System`**:
+  - `HotKeyManager` (Carbon global shortcuts with conflict reporting), `LaunchAtLoginService` (`SMAppService`), `PermissionsManager` (Accessibility check & prompt).
+- **`Core/Update`**:
+  - `AutoUpdater` — Ed25519-signed `latest.json` verification, SHA-256 + `codesign` staged bundle checks, and detached `apply.sh` atomic `.app` replacement.
 - **`UI`**: `SecondRowBarController` / `SecondRowBarView`, `NotchContainerView` / `NotchPeekView` / `NotchShape`, `MenuBarSearchPanel`, `SettingsView`, `EaveDesignSystem`, `AppIconService`.
 
 ## Core Mechanisms
