@@ -147,7 +147,11 @@ final class AppCoordinator {
 
     // MARK: - High-Level Actions
 
-    func showSecondRowBar(anchorFrame: CGRect? = nil, pinnedForPreview: Bool = false) {
+    func showSecondRowBar(
+        anchorFrame: CGRect? = nil,
+        pinnedForPreview: Bool = false,
+        trigger: SecondRowBarController.PresentationTrigger? = nil
+    ) {
         let resolvedAnchor = anchorFrame ?? menuBarManager.toggleItemFrame(near: NSEvent.mouseLocation)
         let hasFreshCache = !discoveredItems.isEmpty && (CFAbsoluteTimeGetCurrent() - lastMenuBarScanTime) < 6.0
         secondRowBarController.show(
@@ -158,7 +162,8 @@ final class AppCoordinator {
             layoutMode: settings.secondRowLayoutMode,
             isScanning: !hasFreshCache && discoveredItems.isEmpty,
             needsAccessibilityPermission: !permissions.hasAccessibility,
-            pinnedForPreview: pinnedForPreview
+            pinnedForPreview: pinnedForPreview,
+            trigger: trigger
         )
         if !hasFreshCache {
             Task {
@@ -167,13 +172,34 @@ final class AppCoordinator {
         }
     }
 
-    func syncHoverSettings() {
-        if !settings.expandOnEaveHover {
-            eventMonitor.cancelPendingHover()
+    func toggleSecondRowBarFromClick(anchorFrame: CGRect? = nil) {
+        if secondRowBarController.isVisible {
+            if secondRowBarController.pinFromHoverToClickIfRecent() {
+                return
+            }
             secondRowBarController.hide()
             return
         }
-        if settings.hoverDisplayMode != .secondRow {
+        showSecondRowBar(anchorFrame: anchorFrame, trigger: .click)
+    }
+
+    func syncAlwaysHiddenSection() {
+        menuBarManager.syncAlwaysHiddenSection()
+        Task {
+            await refreshMenuBarItems()
+        }
+    }
+
+    func syncHoverSettings() {
+        if !settings.expandOnEaveHover {
+            eventMonitor.cancelPendingHover()
+            if secondRowBarController.isVisible && secondRowBarController.presentationTrigger == .hover {
+                secondRowBarController.hide()
+            }
+        }
+        let anyUsesSecondRow = settings.clickDisplayMode == .secondRow
+            || (settings.expandOnEaveHover && settings.hoverDisplayMode == .secondRow)
+        if !anyUsesSecondRow {
             secondRowBarController.hide()
             return
         }
@@ -322,6 +348,7 @@ final class AppCoordinator {
 
             let scanned = await self.itemScanner.scanAsync(
                 hiddenSeparatorX: self.menuBarManager.hiddenSeparatorX,
+                alwaysHiddenSeparatorX: self.menuBarManager.alwaysHiddenSeparatorX,
                 excludingWindowIDs: self.menuBarManager.ownedWindowIDs
             )
             self.lastMenuBarScanTime = CFAbsoluteTimeGetCurrent()
@@ -397,11 +424,17 @@ final class AppCoordinator {
             guard let self else { return }
             // Keep the pointer that is resting on the icon from re-triggering hover reveal right after the click.
             self.eventMonitor.suppressHoverUntilPointerExits()
-            // Dismiss any visible Second Row immediately so a left-click expands inline (and a
-            // right-click opens the context menu) without waiting for the hover card to fade out.
-            if self.secondRowBarController.isVisible {
-                self.secondRowBarController.hide()
+        }
+        menuBarManager.onRequestToggleSecondRow = { [weak self] anchorFrame in
+            self?.toggleSecondRowBarFromClick(anchorFrame: anchorFrame)
+        }
+        menuBarManager.onRequestDismissSecondRow = { [weak self] in
+            if self?.secondRowBarController.isVisible == true {
+                self?.secondRowBarController.hide()
             }
+        }
+        menuBarManager.isSecondRowVisible = { [weak self] in
+            self?.secondRowBarController.isVisible ?? false
         }
         menuBarManager.isAutoRehidePaused = { [weak self] in
             // Onboarding teaches ⌘-dragging around the divider; don't collapse it mid-lesson.
@@ -435,7 +468,7 @@ final class AppCoordinator {
         }
         secondRowBarController.onRequestShowDivider = { [weak self] in
             self?.secondRowBarController.hide()
-            self?.menuBarManager.expandHidden()
+            self?.menuBarManager.expandAllSections()
         }
     }
 
@@ -564,7 +597,7 @@ final class AppCoordinator {
             guard let self else { return }
             switch action {
             case .toggleHidden:
-                self.menuBarManager.toggleHidden()
+                self.menuBarManager.performPrimaryToggle()
             case .openSearch:
                 self.openSearch()
             }
@@ -695,7 +728,7 @@ final class AppCoordinator {
     private func syncHiddenBundleIDs(from items: [MenuBarItemInfo]) {
         let hiddenIDs = Set(
             items
-                .filter { $0.section == .hidden }
+                .filter { $0.section != .visible }
                 .compactMap(\.bundleIdentifier)
         )
         signalHub.updateDiscoveredHiddenBundleIDs(hiddenIDs)

@@ -3,7 +3,7 @@ import Carbon.HIToolbox
 import Foundation
 import Observation
 
-/// Manages Eave's two-section menu bar layout (Visible / Hidden)
+/// Manages Eave's two- or three-section menu bar layout (Visible / Hidden / optional Always-Hidden)
 /// using standard NSStatusItem separator length inflation — zero private APIs, zero permissions required.
 @MainActor
 @Observable
@@ -28,8 +28,10 @@ final class MenuBarManager: NSObject {
     private var toggleItem: NSStatusItem!
     // Lightweight pass-through tracking view attached to the Eave toggle button for instant hover detection.
     private var toggleHoverView: StatusItemHoverView?
-    // Separator between Visible and Hidden sections.
+    // Separator between Visible and Hidden sections (`•`).
     private var hiddenSeparator: NSStatusItem!
+    // Optional second separator between Hidden and Always-Hidden sections (`◦`).
+    private var alwaysHiddenSeparator: NSStatusItem?
 
     private var rehideTimer: Timer?
     private var appSwitchObserver: Any?
@@ -38,6 +40,8 @@ final class MenuBarManager: NSObject {
     private var cachedMultiDisplayToggleFrames: [CGRect] = []
 
     private(set) var isHiddenExpanded: Bool = false
+    /// True when the optional Always-Hidden section (left of `◦`) is also expanded inline.
+    private(set) var isAlwaysHiddenExpanded: Bool = false
     /// True when the menu bar was temporarily expanded solely to anchor a forwarded menu-bar-only app click.
     private(set) var isTransientForwardExpansion: Bool = false
     private(set) var isContextMenuOpen: Bool = false
@@ -57,6 +61,9 @@ final class MenuBarManager: NSObject {
     var onExpansionChanged: ((Bool) -> Void)?
     var onToggleHoverChanged: ((Bool) -> Void)?
     var onWillHandleToggleInteraction: (() -> Void)?
+    var onRequestToggleSecondRow: ((CGRect?) -> Void)?
+    var onRequestDismissSecondRow: (() -> Void)?
+    var isSecondRowVisible: (() -> Bool)?
     var isPointerProtectedFromRehide: (() -> Bool)?
     /// Returns true while auto-rehide must be paused entirely (e.g. onboarding teaching ⌘-drag).
     var isAutoRehidePaused: (() -> Bool)?
@@ -87,9 +94,40 @@ final class MenuBarManager: NSObject {
         toggleHoverView = nil
         NSStatusBar.system.removeStatusItem(toggleItem)
         NSStatusBar.system.removeStatusItem(hiddenSeparator)
+        if let alwaysHiddenSeparator {
+            NSStatusBar.system.removeStatusItem(alwaysHiddenSeparator)
+            self.alwaysHiddenSeparator = nil
+        }
     }
 
     // MARK: - Public Controls
+
+    /// Synchronizes the optional second (`◦`) Always-Hidden divider with `settings.enableAlwaysHiddenSection`.
+    func syncAlwaysHiddenSection() {
+        if settings.enableAlwaysHiddenSection {
+            guard alwaysHiddenSeparator == nil else {
+                applySeparatorLengths()
+                return
+            }
+            seedAlwaysHiddenPreferredPositionIfNeeded()
+            let sep = NSStatusBar.system.statusItem(withLength: Self.collapsedSeparatorLength)
+            sep.autosaveName = "eave.control.alwaysHidden"
+            configureSeparatorButton(
+                sep,
+                image: Self.makeAlwaysHiddenDividerImage(),
+                tooltip: "Eave Always-Hidden divider: ⌘-drag icons left of ◦ to keep them always hidden (⌥-click Eave to reveal)."
+            )
+            alwaysHiddenSeparator = sep
+            applySeparatorLengths()
+        } else {
+            if let sep = alwaysHiddenSeparator {
+                NSStatusBar.system.removeStatusItem(sep)
+                alwaysHiddenSeparator = nil
+            }
+            isAlwaysHiddenExpanded = false
+            applySeparatorLengths()
+        }
+    }
 
     func toggleHidden() {
         if isHiddenExpanded {
@@ -99,12 +137,41 @@ final class MenuBarManager: NSObject {
         }
     }
 
+    func toggleAlwaysHidden() {
+        guard settings.enableAlwaysHiddenSection else {
+            toggleHidden()
+            return
+        }
+        if isAlwaysHiddenExpanded {
+            collapseAll()
+        } else {
+            expandAllSections()
+        }
+    }
+
     func expandHidden() {
+        onRequestDismissSecondRow?()
         isTransientForwardExpansion = false
         transientForwardTargetPID = nil
         lastMenuBarInteractedPID = nil
         isHoverExpansion = false
         isHiddenExpanded = true
+        isAlwaysHiddenExpanded = false
+        applySeparatorLengths()
+        scheduleAutoRehideIfNeeded()
+        onExpansionChanged?(true)
+    }
+
+    /// Expands both Hidden (`•`) and, when enabled, Always-Hidden (`◦`) dividers so users can
+    /// inspect Always-Hidden items or `⌘`-drag icons freely between all sections.
+    func expandAllSections() {
+        onRequestDismissSecondRow?()
+        isTransientForwardExpansion = false
+        transientForwardTargetPID = nil
+        lastMenuBarInteractedPID = nil
+        isHoverExpansion = false
+        isHiddenExpanded = true
+        isAlwaysHiddenExpanded = settings.enableAlwaysHiddenSection
         applySeparatorLengths()
         scheduleAutoRehideIfNeeded()
         onExpansionChanged?(true)
@@ -118,15 +185,16 @@ final class MenuBarManager: NSObject {
         hoverExpansionTime = CFAbsoluteTimeGetCurrent()
     }
 
-    /// Briefly reveals the hidden section so a menu-bar-only popover/menu can anchor at the top-right,
-    /// then collapses once the target app's menu/popover is dismissed.
-    func expandTemporarilyForForwarding(targetPID: pid_t) {
+    /// Briefly reveals the hidden (and optionally always-hidden) section so a menu-bar-only popover/menu
+    /// can anchor at the top-right, then collapses once the target app's menu/popover is dismissed.
+    func expandTemporarilyForForwarding(targetPID: pid_t, includeAlwaysHidden: Bool = false) {
         isTransientForwardExpansion = true
         transientForwardTargetPID = targetPID
         transientForwardStartTime = CFAbsoluteTimeGetCurrent()
         lastMenuBarInteractedPID = nil
         isHoverExpansion = false
         isHiddenExpanded = true
+        isAlwaysHiddenExpanded = includeAlwaysHidden && settings.enableAlwaysHiddenSection
         applySeparatorLengths()
         scheduleAutoRehideIfNeeded()
         onExpansionChanged?(true)
@@ -179,8 +247,8 @@ final class MenuBarManager: NSObject {
         rehideTimer?.invalidate()
         rehideTimer = nil
         guard isSeparatorOrderValid else {
-            // The divider was ⌘-dragged to the right of the Eave icon. Collapsing now would push the
-            // Eave icon itself off-screen, so stay expanded and let the user drag the divider back.
+            // A divider was ⌘-dragged out of order (e.g. `•` right of Eave, or `◦` right of `•`).
+            // Collapsing now would push Eave or `•` off-screen, so stay expanded and let the user drag it back.
             isTransientForwardExpansion = false
             transientForwardTargetPID = nil
             isHoverExpansion = false
@@ -188,6 +256,7 @@ final class MenuBarManager: NSObject {
             return
         }
         isHiddenExpanded = false
+        isAlwaysHiddenExpanded = false
         isTransientForwardExpansion = false
         transientForwardTargetPID = nil
         lastMenuBarInteractedPID = nil
@@ -196,13 +265,18 @@ final class MenuBarManager: NSObject {
         onExpansionChanged?(false)
     }
 
-    /// The hidden divider must sit to the LEFT of the Eave icon; otherwise inflating it hides Eave too.
+    /// Dividers must stay in strict left-to-right order: `[◦ Always-Hidden] < [• Hidden] < [Eave]`.
     var isSeparatorOrderValid: Bool {
         guard let separatorFrame = hiddenSeparator.button?.window?.frame,
               let toggleFrame = toggleItem.button?.window?.frame else {
             return true
         }
-        return Self.isSeparatorOrderValid(separatorFrame: separatorFrame, toggleFrame: toggleFrame)
+        let alwaysFrame = isAlwaysHiddenExpanded ? alwaysHiddenSeparator?.button?.window?.frame : nil
+        return Self.isThreeSectionOrderValid(
+            alwaysHiddenFrame: alwaysFrame,
+            hiddenFrame: separatorFrame,
+            toggleFrame: toggleFrame
+        )
     }
 
     nonisolated static func isSeparatorOrderValid(separatorFrame: CGRect, toggleFrame: CGRect) -> Bool {
@@ -210,6 +284,26 @@ final class MenuBarManager: NSObject {
         // Only comparable when both live on the same menu bar row.
         guard abs(separatorFrame.midY - toggleFrame.midY) < 20 else { return true }
         return separatorFrame.midX < toggleFrame.midX
+    }
+
+    nonisolated static func isThreeSectionOrderValid(
+        alwaysHiddenFrame: CGRect?,
+        hiddenFrame: CGRect,
+        toggleFrame: CGRect
+    ) -> Bool {
+        guard isSeparatorOrderValid(separatorFrame: hiddenFrame, toggleFrame: toggleFrame) else {
+            return false
+        }
+        guard let alwaysFrame = alwaysHiddenFrame, alwaysFrame.width > 0, alwaysFrame.width < 200 else {
+            return true
+        }
+        if abs(alwaysFrame.midY - hiddenFrame.midY) < 20 {
+            guard alwaysFrame.midX < hiddenFrame.midX else { return false }
+        }
+        if abs(alwaysFrame.midY - toggleFrame.midY) < 20 {
+            guard alwaysFrame.midX < toggleFrame.midX else { return false }
+        }
+        return true
     }
 
     /// Resets the auto-rehide countdown (for example while the user interacts with expanded items).
@@ -356,12 +450,19 @@ final class MenuBarManager: NSObject {
         hiddenSeparator.button?.window?.frame.maxX
     }
 
+    /// Screen-space X coordinate of the optional Always-Hidden separator's right edge.
+    var alwaysHiddenSeparatorX: CGFloat? {
+        guard settings.enableAlwaysHiddenSection else { return nil }
+        return alwaysHiddenSeparator?.button?.window?.frame.maxX
+    }
+
     /// Window IDs owned by Eave's own control items so the scanner excludes them.
     var ownedWindowIDs: Set<CGWindowID> {
         var ids = Set<CGWindowID>()
         let windows = [
             toggleItem.button?.window,
-            hiddenSeparator.button?.window
+            hiddenSeparator.button?.window,
+            alwaysHiddenSeparator?.button?.window
         ]
         for window in windows {
             if let num = window?.windowNumber, num > 0, let wid = CGWindowID(exactly: num) {
@@ -385,10 +486,10 @@ final class MenuBarManager: NSObject {
         configureSeparatorButton(
             hiddenSeparator,
             image: Self.makeDividerImage(),
-            tooltip: "Eave divider: ⌘-drag icons to its left to hide them. Keep it left of the Eave icon."
+            tooltip: "Eave Hidden divider: ⌘-drag icons left of • to hide them. Keep it left of the Eave icon."
         )
 
-        applySeparatorLengths()
+        syncAlwaysHiddenSection()
     }
 
     private func seedInitialPreferredPositionsIfNeeded() {
@@ -404,7 +505,15 @@ final class MenuBarManager: NSObject {
         }
     }
 
-    /// Renders a crisp, ultra-compact centered dot (`•`) template divider glyph separating Visible and Hidden items.
+    private func seedAlwaysHiddenPreferredPositionIfNeeded() {
+        let defaults = UserDefaults.standard
+        let alwaysHiddenKey = "NSStatusItem Preferred Position eave.control.alwaysHidden"
+        if defaults.object(forKey: alwaysHiddenKey) == nil {
+            defaults.set(80.0, forKey: alwaysHiddenKey)
+        }
+    }
+
+    /// Renders a crisp, ultra-compact centered solid dot (`•`) template divider separating Visible and Hidden items.
     private static func makeDividerImage() -> NSImage {
         let size = NSSize(width: 8, height: 18)
         let image = NSImage(size: size, flipped: false) { rect in
@@ -417,6 +526,27 @@ final class MenuBarManager: NSObject {
                 height: diameter
             )
             NSBezierPath(ovalIn: dotRect).fill()
+            return true
+        }
+        image.isTemplate = true
+        return image
+    }
+
+    /// Renders a crisp hollow ring (`◦`) template divider separating Hidden and Always-Hidden items.
+    private static func makeAlwaysHiddenDividerImage() -> NSImage {
+        let size = NSSize(width: 8, height: 18)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.black.setStroke()
+            let diameter: CGFloat = 4.8
+            let ringRect = NSRect(
+                x: (rect.width - diameter) / 2,
+                y: (rect.height - diameter) / 2,
+                width: diameter,
+                height: diameter
+            )
+            let path = NSBezierPath(ovalIn: ringRect)
+            path.lineWidth = 1.25
+            path.stroke()
             return true
         }
         image.isTemplate = true
@@ -463,9 +593,16 @@ final class MenuBarManager: NSObject {
         hiddenSeparator.length = isHiddenExpanded ? Self.expandedSeparatorLength : Self.collapsedSeparatorLength
         hiddenSeparator.button?.isHidden = !isHiddenExpanded
 
+        if let alwaysHiddenSeparator {
+            let showAlwaysHidden = isHiddenExpanded && isAlwaysHiddenExpanded
+            alwaysHiddenSeparator.length = showAlwaysHidden ? Self.expandedSeparatorLength : Self.collapsedSeparatorLength
+            alwaysHiddenSeparator.button?.isHidden = !showAlwaysHidden
+        }
+
+        let isActive = isHiddenExpanded || (isSecondRowVisible?() ?? false)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.16
-            toggleItem.button?.animator().alphaValue = isHiddenExpanded ? 1.0 : 0.85
+            toggleItem.button?.animator().alphaValue = isActive ? 1.0 : 0.85
         }
     }
 
@@ -477,17 +614,40 @@ final class MenuBarManager: NSObject {
         onWillHandleToggleInteraction?()
 
         guard let event = NSApp.currentEvent else {
-            toggleHidden()
+            performPrimaryToggle(anchorFrame: sender.window?.frame)
             return
         }
 
         if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            onRequestDismissSecondRow?()
             presentContextMenu(from: sender)
             return
         }
 
-        // A click arriving right after a hover reveal means "I want these open", so keep them
-        // open (and turn the hover reveal into a regular expansion) rather than collapsing.
+        // Option + Left-Click toggles all sections inline (including Always-Hidden) for quick arranging.
+        if event.modifierFlags.contains(.option), settings.enableAlwaysHiddenSection {
+            toggleAlwaysHidden()
+            return
+        }
+
+        performPrimaryToggle(anchorFrame: sender.window?.frame)
+    }
+
+    /// Unified primary toggle invoked by left-clicking the Eave icon or pressing the global Toggle hotkey.
+    func performPrimaryToggle(anchorFrame: CGRect? = nil) {
+        if settings.clickDisplayMode == .secondRow {
+            // If inline dividers are currently expanded (e.g. after arranging), clicking collapses them first.
+            if isHiddenExpanded {
+                collapseAll()
+                return
+            }
+            onRequestToggleSecondRow?(anchorFrame ?? toggleItemFrame)
+            return
+        }
+
+        // Inline click mode: a click arriving right after an inline hover reveal pins it open
+        // instead of collapsing it immediately.
+        onRequestDismissSecondRow?()
         if isHiddenExpanded, isHoverExpansion,
            CFAbsoluteTimeGetCurrent() - hoverExpansionTime < Self.hoverClickPinWindowSeconds {
             isHoverExpansion = false
@@ -512,11 +672,38 @@ final class MenuBarManager: NSObject {
             return item
         }
 
-        let toggleTitle = isHiddenExpanded ? "Hide" : "Show Hidden"
-        let toggleSymbol = isHiddenExpanded ? "eye.slash" : "eye"
-        let toggleMenuItem = makeItem(title: toggleTitle, symbol: toggleSymbol, action: #selector(menuToggleHidden))
-        Self.applyShortcutHint(settings.hotKey(for: .toggleHidden), to: toggleMenuItem)
-        menu.addItem(toggleMenuItem)
+        if settings.clickDisplayMode == .secondRow {
+            let barOpen = isSecondRowVisible?() ?? false
+            let barItem = makeItem(
+                title: barOpen ? "Hide Bar" : "Show Hidden Bar",
+                symbol: barOpen ? "eye.slash" : "rectangle.bottomthird.inset.filled",
+                action: #selector(menuTogglePrimary)
+            )
+            Self.applyShortcutHint(settings.hotKey(for: .toggleHidden), to: barItem)
+            menu.addItem(barItem)
+
+            let dividerItem = makeItem(
+                title: isHiddenExpanded ? "Collapse Dividers" : "Show Dividers…",
+                symbol: isHiddenExpanded ? "chevron.right.to.line" : "arrow.left.and.right",
+                action: #selector(menuToggleDividersForArrange)
+            )
+            menu.addItem(dividerItem)
+        } else {
+            let toggleTitle = isHiddenExpanded ? "Hide" : "Show Hidden"
+            let toggleSymbol = isHiddenExpanded ? "eye.slash" : "eye"
+            let toggleMenuItem = makeItem(title: toggleTitle, symbol: toggleSymbol, action: #selector(menuTogglePrimary))
+            Self.applyShortcutHint(settings.hotKey(for: .toggleHidden), to: toggleMenuItem)
+            menu.addItem(toggleMenuItem)
+
+            if settings.enableAlwaysHiddenSection {
+                let alwaysItem = makeItem(
+                    title: isAlwaysHiddenExpanded ? "Hide Always-Hidden" : "Show Always-Hidden",
+                    symbol: isAlwaysHiddenExpanded ? "eye.slash.circle" : "ellipsis.circle",
+                    action: #selector(menuToggleAlwaysHidden)
+                )
+                menu.addItem(alwaysItem)
+            }
+        }
 
         let searchItem = makeItem(title: "Search…", symbol: "magnifyingglass", action: #selector(menuOpenSearch))
         Self.applyShortcutHint(settings.hotKey(for: .openSearch), to: searchItem)
@@ -556,7 +743,15 @@ final class MenuBarManager: NSObject {
         item.keyEquivalentModifierMask = mask
     }
 
-    @objc private func menuToggleHidden() { toggleHidden() }
+    @objc private func menuTogglePrimary() { performPrimaryToggle() }
+    @objc private func menuToggleDividersForArrange() {
+        if isHiddenExpanded {
+            collapseAll()
+        } else {
+            expandAllSections()
+        }
+    }
+    @objc private func menuToggleAlwaysHidden() { toggleAlwaysHidden() }
     @objc private func menuOpenSearch() { onRequestOpenSearch?() }
     @objc private func menuOpenSettings() { onRequestOpenSettings?() }
     @objc private func menuTriggerUpdate() { onRequestUpdateAction?() }

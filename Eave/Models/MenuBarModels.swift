@@ -6,11 +6,13 @@ import Foundation
 enum MenuBarSection: String, CaseIterable, Sendable, Codable {
     case visible
     case hidden
+    case alwaysHidden
 
     var displayName: String {
         switch self {
         case .visible: "Visible"
         case .hidden: "Hidden"
+        case .alwaysHidden: "Always Hidden"
         }
     }
 }

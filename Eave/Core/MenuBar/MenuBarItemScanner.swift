@@ -5,11 +5,15 @@ import Foundation
 
 /// Pure section classifier & fuzzy search engine (isolated for deterministic unit tests).
 enum MenuBarSearchEngine {
-    /// Classifies an item's X coordinate relative to Eave's hidden separator position.
+    /// Classifies an item's X coordinate relative to Eave's hidden (`•`) and optional always-hidden (`◦`) separators.
     static func classifySection(
         itemMidX: CGFloat,
-        hiddenSeparatorX: CGFloat?
+        hiddenSeparatorX: CGFloat?,
+        alwaysHiddenSeparatorX: CGFloat? = nil
     ) -> MenuBarSection {
+        if let alwaysHiddenX = alwaysHiddenSeparatorX, itemMidX < alwaysHiddenX {
+            return .alwaysHidden
+        }
         if let hiddenX = hiddenSeparatorX, itemMidX < hiddenX {
             return .hidden
         }
@@ -47,7 +51,8 @@ enum MenuBarSearchEngine {
     private static func sectionRank(_ section: MenuBarSection) -> Int {
         switch section {
         case .hidden: 0
-        case .visible: 1
+        case .alwaysHidden: 1
+        case .visible: 2
         }
     }
 
@@ -229,6 +234,7 @@ final class MenuBarItemScanner {
     /// finishes in ~40–60ms instead of stalling on 100+ App-Napped regular apps.
     func scanAsync(
         hiddenSeparatorX: CGFloat?,
+        alwaysHiddenSeparatorX: CGFloat? = nil,
         excludingWindowIDs: Set<CGWindowID>,
         forceFullAXSweep: Bool = false
     ) async -> [MenuBarItemInfo] {
@@ -259,6 +265,7 @@ final class MenuBarItemScanner {
                 forceFullAXSweep: forceFullAXSweep,
                 menuBarHeight: primaryHeight,
                 hiddenSeparatorX: hiddenSeparatorX,
+                alwaysHiddenSeparatorX: alwaysHiddenSeparatorX,
                 excludingWindowIDs: excludingWindowIDs,
                 ownPID: ownPID,
                 ownBundleID: ownBundleID,
@@ -311,6 +318,7 @@ final class MenuBarItemScanner {
     /// Synchronous convenience scan (used only when an immediate coordinate lookup is required).
     func scan(
         hiddenSeparatorX: CGFloat?,
+        alwaysHiddenSeparatorX: CGFloat? = nil,
         excludingWindowIDs: Set<CGWindowID>
     ) -> [MenuBarItemInfo] {
         let primaryHeight = NotchGeometryResolver.currentGeometry().menuBarHeight
@@ -328,6 +336,7 @@ final class MenuBarItemScanner {
             forceFullAXSweep: true,
             menuBarHeight: primaryHeight,
             hiddenSeparatorX: hiddenSeparatorX,
+            alwaysHiddenSeparatorX: alwaysHiddenSeparatorX,
             excludingWindowIDs: excludingWindowIDs,
             ownPID: ownPID,
             ownBundleID: ownBundleID,
@@ -390,12 +399,27 @@ final class MenuBarItemScanner {
         defaults.set(trimmed, forKey: Self.knownBundleIDsDefaultsKey)
     }
 
-    /// Per-display Eave hidden separator coordinates in CoreGraphics top-left global space.
+    /// Per-display Eave separator coordinates in CoreGraphics top-left global space.
     struct BandSeparator: Equatable, Sendable {
         let minY: CGFloat
         let height: CGFloat
         let hiddenMaxX: CGFloat
+        let alwaysHiddenMaxX: CGFloat?
         let isCollapsed: Bool
+
+        init(
+            minY: CGFloat,
+            height: CGFloat,
+            hiddenMaxX: CGFloat,
+            alwaysHiddenMaxX: CGFloat? = nil,
+            isCollapsed: Bool
+        ) {
+            self.minY = minY
+            self.height = height
+            self.hiddenMaxX = hiddenMaxX
+            self.alwaysHiddenMaxX = alwaysHiddenMaxX
+            self.isCollapsed = isCollapsed
+        }
     }
 
     private struct BackgroundScanResult: Sendable {
@@ -415,6 +439,7 @@ final class MenuBarItemScanner {
         forceFullAXSweep: Bool,
         menuBarHeight: CGFloat,
         hiddenSeparatorX: CGFloat?,
+        alwaysHiddenSeparatorX: CGFloat?,
         excludingWindowIDs: Set<CGWindowID>,
         ownPID: pid_t,
         ownBundleID: String,
@@ -432,6 +457,7 @@ final class MenuBarItemScanner {
             runningApps: runningApps,
             menuBarHeight: menuBarHeight,
             hiddenSeparatorX: hiddenSeparatorX,
+            alwaysHiddenSeparatorX: alwaysHiddenSeparatorX,
             excludingWindowIDs: excludingWindowIDs,
             ownPID: ownPID,
             ownBundleID: ownBundleID,
@@ -464,6 +490,7 @@ final class MenuBarItemScanner {
             discovered = scanAccessibilityExtrasParallel(
                 runningApps: axCandidates,
                 hiddenSeparatorX: hiddenSeparatorX,
+                alwaysHiddenSeparatorX: alwaysHiddenSeparatorX,
                 bandSeparators: bandSeparators,
                 timeout: 0.035
             )
@@ -530,8 +557,9 @@ final class MenuBarItemScanner {
         return rawWindows
     }
 
-    /// Extracts per-display Eave hidden separator coordinates from Control Center proxy windows so
-    /// both Track 1 (CGWindowList) and Track 2 (AXExtrasMenuBar) classify each item against its own display's separator.
+    /// Extracts per-display Eave hidden (`•`) and optional always-hidden (`◦`) separator coordinates from
+    /// Control Center proxy windows so both Track 1 (CGWindowList) and Track 2 (AXExtrasMenuBar) classify
+    /// each item against its own display's separators.
     nonisolated static func extractBandSeparators(
         from rawWindows: [RawStatusWindow],
         ownBundleID: String = "com.abcdlsj.eave",
@@ -540,15 +568,24 @@ final class MenuBarItemScanner {
         let lowerOwnBundle = ownBundleID.lowercased()
         var bandSeparators: [BandSeparator] = []
         var eaveBandWindows: [(minY: CGFloat, height: CGFloat, bounds: CGRect, name: String)] = []
+        var alwaysHiddenBands: [(minY: CGFloat, height: CGFloat, maxX: CGFloat)] = []
 
         for win in rawWindows {
             let isControlCenter = controlCenterPIDs.contains(win.pid) || isControlCenterOwnerName(win.ownerName)
             guard isControlCenter else { continue }
             guard !(win.bounds.minX == 0 && win.bounds.minY == 0) else { continue }
             let lowerName = win.windowName.lowercased()
-            if lowerName == "eave.control.hidden" || lowerName == lowerOwnBundle {
+            if lowerName == "eave.control.alwayshidden" {
+                alwaysHiddenBands.append((win.bounds.minY, win.bounds.height, win.bounds.maxX))
+            } else if lowerName == "eave.control.hidden" || lowerName == lowerOwnBundle {
                 eaveBandWindows.append((win.bounds.minY, win.bounds.height, win.bounds, lowerName))
             }
+        }
+
+        func matchingAlwaysHiddenMaxX(minY: CGFloat, height: CGFloat) -> CGFloat? {
+            alwaysHiddenBands.first {
+                abs($0.minY - minY) <= 4 && abs($0.height - height) <= 4
+            }?.maxX
         }
 
         for candidate in eaveBandWindows {
@@ -558,6 +595,7 @@ final class MenuBarItemScanner {
                         minY: candidate.minY,
                         height: candidate.height,
                         hiddenMaxX: candidate.bounds.maxX,
+                        alwaysHiddenMaxX: matchingAlwaysHiddenMaxX(minY: candidate.minY, height: candidate.height),
                         isCollapsed: candidate.bounds.width >= 200
                     )
                 )
@@ -582,6 +620,7 @@ final class MenuBarItemScanner {
                             minY: leftmost.minY,
                             height: leftmost.height,
                             hiddenMaxX: leftmost.bounds.maxX,
+                            alwaysHiddenMaxX: matchingAlwaysHiddenMaxX(minY: leftmost.minY, height: leftmost.height),
                             isCollapsed: false
                         )
                     )
@@ -598,22 +637,39 @@ final class MenuBarItemScanner {
         bandSeparators: [BandSeparator],
         fallbackHiddenSeparatorX: CGFloat?
     ) -> CGFloat? {
+        resolveSeparators(
+            for: frame,
+            bandSeparators: bandSeparators,
+            fallbackHiddenSeparatorX: fallbackHiddenSeparatorX,
+            fallbackAlwaysHiddenSeparatorX: nil
+        ).hiddenX
+    }
+
+    /// Resolves both hidden (`•`) and optional always-hidden (`◦`) separator X coordinates for an item frame.
+    nonisolated static func resolveSeparators(
+        for frame: CGRect,
+        bandSeparators: [BandSeparator],
+        fallbackHiddenSeparatorX: CGFloat?,
+        fallbackAlwaysHiddenSeparatorX: CGFloat?
+    ) -> (hiddenX: CGFloat?, alwaysHiddenX: CGFloat?) {
         // 1. Exact vertical menu-bar band match (CG top-left coordinates).
         if let exact = bandSeparators.first(where: {
             abs($0.minY - frame.minY) <= 8 && abs($0.height - frame.height) <= 10
         }) {
-            return exact.hiddenMaxX
+            let alwaysX = exact.alwaysHiddenMaxX ?? (abs(frame.minY) <= 12 ? fallbackAlwaysHiddenSeparatorX : nil)
+            return (exact.hiddenMaxX, alwaysX)
         }
         // 2. Vertical band match by minY alone (AX items sometimes report inner button height slightly smaller than bar height).
         if let byY = bandSeparators.first(where: { abs($0.minY - frame.minY) <= 10 }) {
-            return byY.hiddenMaxX
+            let alwaysX = byY.alwaysHiddenMaxX ?? (abs(frame.minY) <= 12 ? fallbackAlwaysHiddenSeparatorX : nil)
+            return (byY.hiddenMaxX, alwaysX)
         }
         // 3. Fallback only when frame lies on the primary display band (minY near 0); never compare a left-side
         //    secondary monitor's negative X coordinate against the primary display's positive separator X.
         if abs(frame.minY) <= 12 {
-            return fallbackHiddenSeparatorX
+            return (fallbackHiddenSeparatorX, fallbackAlwaysHiddenSeparatorX)
         }
-        return nil
+        return (nil, nil)
     }
 
     /// Pure parser handling both classic third-party status windows AND macOS 26 Tahoe's
@@ -624,6 +680,7 @@ final class MenuBarItemScanner {
         runningApps: [RunningAppSnapshot],
         menuBarHeight: CGFloat,
         hiddenSeparatorX: CGFloat?,
+        alwaysHiddenSeparatorX: CGFloat? = nil,
         excludingWindowIDs: Set<CGWindowID>,
         ownPID: pid_t,
         ownBundleID: String = "com.abcdlsj.eave",
@@ -695,16 +752,18 @@ final class MenuBarItemScanner {
                 let dedupKey = proxiedApp.bundleIdentifier?.lowercased() ?? "pid.\(proxiedApp.pid)"
                 guard seenProxyKeys.insert(dedupKey).inserted else { continue }
 
-                let sepX = resolveSeparatorX(
+                let seps = resolveSeparators(
                     for: bounds,
                     bandSeparators: bandSeparators,
-                    fallbackHiddenSeparatorX: hiddenSeparatorX
+                    fallbackHiddenSeparatorX: hiddenSeparatorX,
+                    fallbackAlwaysHiddenSeparatorX: alwaysHiddenSeparatorX
                 )
                 let section: MenuBarSection
-                if let sepX {
+                if seps.hiddenX != nil || seps.alwaysHiddenX != nil {
                     section = MenuBarSearchEngine.classifySection(
                         itemMidX: bounds.midX,
-                        hiddenSeparatorX: sepX
+                        hiddenSeparatorX: seps.hiddenX,
+                        alwaysHiddenSeparatorX: seps.alwaysHiddenX
                     )
                 } else if !win.isOnScreen {
                     section = .hidden
@@ -742,14 +801,16 @@ final class MenuBarItemScanner {
                 continue
             }
 
-            let sepX = resolveSeparatorX(
+            let seps = resolveSeparators(
                 for: bounds,
                 bandSeparators: bandSeparators,
-                fallbackHiddenSeparatorX: hiddenSeparatorX
+                fallbackHiddenSeparatorX: hiddenSeparatorX,
+                fallbackAlwaysHiddenSeparatorX: alwaysHiddenSeparatorX
             )
             let section = MenuBarSearchEngine.classifySection(
                 itemMidX: bounds.midX,
-                hiddenSeparatorX: sepX
+                hiddenSeparatorX: seps.hiddenX,
+                alwaysHiddenSeparatorX: seps.alwaysHiddenX
             )
 
             results.append(
@@ -840,6 +901,7 @@ final class MenuBarItemScanner {
     private nonisolated static func scanAccessibilityExtrasParallel(
         runningApps: [RunningAppSnapshot],
         hiddenSeparatorX: CGFloat?,
+        alwaysHiddenSeparatorX: CGFloat?,
         bandSeparators: [BandSeparator],
         timeout: Float = 0.035
     ) -> [MenuBarItemInfo] {
@@ -873,14 +935,16 @@ final class MenuBarItemScanner {
                     ?? axString(item, kAXDescriptionAttribute)
                     ?? ""
 
-                let sepX = resolveSeparatorX(
+                let seps = resolveSeparators(
                     for: frame,
                     bandSeparators: bandSeparators,
-                    fallbackHiddenSeparatorX: hiddenSeparatorX
+                    fallbackHiddenSeparatorX: hiddenSeparatorX,
+                    fallbackAlwaysHiddenSeparatorX: alwaysHiddenSeparatorX
                 )
                 let section = MenuBarSearchEngine.classifySection(
                     itemMidX: frame.midX,
-                    hiddenSeparatorX: sepX
+                    hiddenSeparatorX: seps.hiddenX,
+                    alwaysHiddenSeparatorX: seps.alwaysHiddenX
                 )
 
                 appItems.append(

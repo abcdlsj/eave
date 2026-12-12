@@ -90,6 +90,12 @@ final class SecondRowBarController {
     /// Eave's own windows, so a quick flick out of the card could leave it open indefinitely.
     private static let pointerPollSeconds: TimeInterval = 1.0 / 15.0
 
+    enum PresentationTrigger: Equatable, Sendable {
+        case hover
+        case click
+        case preview
+    }
+
     private var panel: SecondRowBarPanel?
     private var dismissTimer: Timer?
     private var pointerPollTimer: Timer?
@@ -98,7 +104,10 @@ final class SecondRowBarController {
     private var appSwitchObserver: Any?
     private var presentationGeneration: UInt64 = 0
     private var lastAnchorFrame: CGRect?
-    private(set) var isPinnedForPreview: Bool = false
+    private var shownAtTime: CFAbsoluteTime = 0
+    private(set) var presentationTrigger: PresentationTrigger = .hover
+    var isPinnedForPreview: Bool { presentationTrigger == .preview }
+    var isClickPinned: Bool { presentationTrigger == .click }
 
     private(set) var appearanceMode: AppAppearanceMode = .system
     private(set) var items: [MenuBarItemInfo] = []
@@ -162,6 +171,21 @@ final class SecondRowBarController {
         return cardScreenFrame.contains(point)
     }
 
+    /// Promotes a fresh hover-triggered Second Row to click-pinned so clicking right after hovering
+    /// keeps the bar open instead of flashing it closed.
+    func pinFromHoverToClickIfRecent(windowSeconds: CFTimeInterval = 0.9) -> Bool {
+        guard isVisible,
+              presentationTrigger == .hover,
+              CFAbsoluteTimeGetCurrent() - shownAtTime < windowSeconds else {
+            return false
+        }
+        presentationTrigger = .click
+        dismissTimer?.invalidate()
+        dismissTimer = nil
+        stopPointerPolling()
+        return true
+    }
+
     func show(
         anchorFrame: CGRect?,
         items: [MenuBarItemInfo],
@@ -170,12 +194,14 @@ final class SecondRowBarController {
         layoutMode: SecondRowLayoutMode,
         isScanning: Bool,
         needsAccessibilityPermission: Bool = false,
-        pinnedForPreview: Bool = false
+        pinnedForPreview: Bool = false,
+        trigger: PresentationTrigger? = nil
     ) {
         dismissTimer?.invalidate()
         dismissTimer = nil
         presentationGeneration &+= 1
 
+        let resolvedTrigger: PresentationTrigger = trigger ?? (pinnedForPreview ? .preview : .hover)
         self.lastAnchorFrame = anchorFrame
         self.items = items
         self.activeBadges = activeBadges
@@ -183,7 +209,8 @@ final class SecondRowBarController {
         self.layoutMode = layoutMode
         self.isScanning = isScanning
         self.needsAccessibilityPermission = needsAccessibilityPermission
-        self.isPinnedForPreview = pinnedForPreview
+        self.presentationTrigger = resolvedTrigger
+        self.shownAtTime = CFAbsoluteTimeGetCurrent()
 
         let screen = resolveScreen(for: anchorFrame)
         self.maxContentWidth = resolvedMaxContentWidth(for: screen)
@@ -200,7 +227,11 @@ final class SecondRowBarController {
         let wasVisible = isVisible
         isVisible = true
         installEscapeMonitorIfNeeded()
-        startPointerPolling()
+        if resolvedTrigger == .click {
+            stopPointerPolling()
+        } else {
+            startPointerPolling()
+        }
 
         if !wasVisible {
             // Resume from the current alpha so re-showing mid fade-out doesn't flash.
@@ -252,7 +283,7 @@ final class SecondRowBarController {
     }
 
     func handleGlobalPointerMove(to point: CGPoint, anchorFrame: CGRect?) {
-        guard isVisible else { return }
+        guard isVisible, presentationTrigger != .click else { return }
         let anchor = anchorFrame ?? lastAnchorFrame
         if let anchorFrame {
             lastAnchorFrame = anchorFrame
@@ -265,12 +296,12 @@ final class SecondRowBarController {
         )
 
         if insideSafeZone {
-            if isPinnedForPreview && cardScreenFrame.contains(point) {
-                isPinnedForPreview = false
+            if presentationTrigger == .preview && cardScreenFrame.contains(point) {
+                presentationTrigger = .hover
             }
             dismissTimer?.invalidate()
             dismissTimer = nil
-        } else if !isPinnedForPreview && dismissTimer == nil {
+        } else if presentationTrigger != .preview && dismissTimer == nil {
             dismissTimer = Timer.scheduledTimer(withTimeInterval: Self.dismissGraceSeconds, repeats: false) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self, self.isVisible else { return }
@@ -300,7 +331,7 @@ final class SecondRowBarController {
         dismissTimer = nil
         stopPointerPolling()
         removeEscapeMonitor()
-        isPinnedForPreview = false
+        presentationTrigger = .hover
 
         let generation = presentationGeneration &+ 1
         presentationGeneration = generation

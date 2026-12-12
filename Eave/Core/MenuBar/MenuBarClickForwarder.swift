@@ -64,9 +64,17 @@ final class MenuBarClickForwarder {
         button: MenuBarClickButton,
         runningApp: NSRunningApplication?
     ) async {
-        let needsTransientExpand = item.section != .visible && !menuBarManager.isHiddenExpanded
+        let needsTransientExpand: Bool
+        if item.section == .alwaysHidden {
+            needsTransientExpand = !menuBarManager.isAlwaysHiddenExpanded
+        } else {
+            needsTransientExpand = item.section != .visible && !menuBarManager.isHiddenExpanded
+        }
         if needsTransientExpand {
-            menuBarManager.expandTemporarilyForForwarding(targetPID: item.pid)
+            menuBarManager.expandTemporarilyForForwarding(
+                targetPID: item.pid,
+                includeAlwaysHidden: item.section == .alwaysHidden
+            )
             // Allow WindowServer one brief layout frame to reposition the status item on screen.
             try? await Task.sleep(nanoseconds: 90_000_000)
         }
@@ -95,6 +103,7 @@ final class MenuBarClickForwarder {
         // Strategy 2: Re-scan live screen coordinates off-main and synthesize a left/right click, restoring cursor.
         let refreshed = await scanner.scanAsync(
             hiddenSeparatorX: menuBarManager.hiddenSeparatorX,
+            alwaysHiddenSeparatorX: menuBarManager.alwaysHiddenSeparatorX,
             excludingWindowIDs: menuBarManager.ownedWindowIDs
         )
         let refreshedItem = refreshed.first(where: { candidate in

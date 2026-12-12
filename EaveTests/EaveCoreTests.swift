@@ -195,6 +195,20 @@ final class EaveCoreTests: XCTestCase {
             .visible
         )
 
+        // Three-section classification: Always-Hidden (< 800) | Hidden (800..<1100) | Visible (>= 1100)
+        XCTAssertEqual(
+            MenuBarSearchEngine.classifySection(itemMidX: 600, hiddenSeparatorX: 1100, alwaysHiddenSeparatorX: 800),
+            .alwaysHidden
+        )
+        XCTAssertEqual(
+            MenuBarSearchEngine.classifySection(itemMidX: 950, hiddenSeparatorX: 1100, alwaysHiddenSeparatorX: 800),
+            .hidden
+        )
+        XCTAssertEqual(
+            MenuBarSearchEngine.classifySection(itemMidX: 1200, hiddenSeparatorX: 1100, alwaysHiddenSeparatorX: 800),
+            .visible
+        )
+
         let items = [
             MenuBarItemInfo(id: "1", windowID: 1, pid: 10, bundleIdentifier: "com.tencent.xinWeChat", appName: "WeChat", title: "", frame: .zero, section: .hidden),
             MenuBarItemInfo(id: "2", windowID: 2, pid: 11, bundleIdentifier: "com.tinyspeck.slackmacgap", appName: "Slack", title: "Workspace", frame: .zero, section: .hidden),
@@ -1056,6 +1070,109 @@ final class EaveCoreTests: XCTestCase {
         XCTAssertNil(SettingsView.SettingsTab.fromHandoff("Unknown"))
     }
 
+    func testThreeSectionDividerOrderValidation() {
+        let toggle = CGRect(x: 1320, y: 950, width: 26, height: 32)
+        let hidden = CGRect(x: 1240, y: 950, width: 10, height: 32)
+        let alwaysValid = CGRect(x: 1120, y: 950, width: 10, height: 32)
+        let alwaysBetweenHiddenAndToggle = CGRect(x: 1280, y: 950, width: 10, height: 32)
+        let alwaysRightOfToggle = CGRect(x: 1360, y: 950, width: 10, height: 32)
+        let hiddenRightOfToggle = CGRect(x: 1360, y: 950, width: 10, height: 32)
+
+        XCTAssertTrue(
+            MenuBarManager.isThreeSectionOrderValid(
+                alwaysHiddenFrame: alwaysValid,
+                hiddenFrame: hidden,
+                toggleFrame: toggle
+            )
+        )
+        XCTAssertTrue(
+            MenuBarManager.isThreeSectionOrderValid(
+                alwaysHiddenFrame: nil,
+                hiddenFrame: hidden,
+                toggleFrame: toggle
+            )
+        )
+        XCTAssertFalse(
+            MenuBarManager.isThreeSectionOrderValid(
+                alwaysHiddenFrame: alwaysBetweenHiddenAndToggle,
+                hiddenFrame: hidden,
+                toggleFrame: toggle
+            )
+        )
+        XCTAssertFalse(
+            MenuBarManager.isThreeSectionOrderValid(
+                alwaysHiddenFrame: alwaysRightOfToggle,
+                hiddenFrame: hidden,
+                toggleFrame: toggle
+            )
+        )
+        XCTAssertFalse(
+            MenuBarManager.isThreeSectionOrderValid(
+                alwaysHiddenFrame: alwaysValid,
+                hiddenFrame: hiddenRightOfToggle,
+                toggleFrame: toggle
+            )
+        )
+    }
+
+    func testThreeSectionBandSeparatorExtractionAndClassification() {
+        let apps: [MenuBarItemScanner.RunningAppSnapshot] = [
+            .init(pid: 101, bundleIdentifier: "com.example.always", appName: "AlwaysApp", isAccessory: true),
+            .init(pid: 102, bundleIdentifier: "com.example.hidden", appName: "HiddenApp", isAccessory: true),
+            .init(pid: 103, bundleIdentifier: "com.example.visible", appName: "VisibleApp", isAccessory: true)
+        ]
+
+        let windows: [MenuBarItemScanner.RawStatusWindow] = [
+            .init(windowID: 1, pid: 50, ownerName: "Control Center", windowName: "eave.control.alwaysHidden", bounds: CGRect(x: 900, y: 0, width: 10, height: 33), isOnScreen: true),
+            .init(windowID: 2, pid: 50, ownerName: "Control Center", windowName: "eave.control.hidden", bounds: CGRect(x: 1100, y: 0, width: 10, height: 33), isOnScreen: true),
+            .init(windowID: 3, pid: 50, ownerName: "Control Center", windowName: "com.example.always", bounds: CGRect(x: 820, y: 0, width: 24, height: 33), isOnScreen: false),
+            .init(windowID: 4, pid: 50, ownerName: "Control Center", windowName: "com.example.hidden", bounds: CGRect(x: 1000, y: 0, width: 24, height: 33), isOnScreen: true),
+            .init(windowID: 5, pid: 50, ownerName: "Control Center", windowName: "com.example.visible", bounds: CGRect(x: 1200, y: 0, width: 24, height: 33), isOnScreen: true)
+        ]
+
+        let parsed = MenuBarItemScanner.parseStatusWindows(
+            windows,
+            runningApps: apps,
+            menuBarHeight: 33,
+            hiddenSeparatorX: nil,
+            alwaysHiddenSeparatorX: nil,
+            excludingWindowIDs: [],
+            ownPID: 999,
+            ownBundleID: "com.abcdlsj.eave",
+            controlCenterPIDs: [50],
+            excludedSystemPIDs: [50]
+        )
+
+        let byBundle = Dictionary(uniqueKeysWithValues: parsed.compactMap { item in
+            item.bundleIdentifier.map { ($0, item) }
+        })
+        XCTAssertEqual(byBundle["com.example.always"]?.section, .alwaysHidden)
+        XCTAssertEqual(byBundle["com.example.hidden"]?.section, .hidden)
+        XCTAssertEqual(byBundle["com.example.visible"]?.section, .visible)
+    }
+
+    @MainActor
+    func testClickDisplayModeAndAlwaysHiddenSettingsPersistence() {
+        let suiteName = "com.abcdlsj.eave.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = EaveSettings(defaults: defaults)
+        XCTAssertEqual(settings.clickDisplayMode, .secondRow)
+        XCTAssertFalse(settings.enableAlwaysHiddenSection)
+
+        settings.clickDisplayMode = .inline
+        settings.enableAlwaysHiddenSection = true
+
+        let reloaded = EaveSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.clickDisplayMode, .inline)
+        XCTAssertTrue(reloaded.enableAlwaysHiddenSection)
+
+        reloaded.resetMenuBarBehavior()
+        XCTAssertEqual(reloaded.clickDisplayMode, .secondRow)
+        XCTAssertFalse(reloaded.enableAlwaysHiddenSection)
+    }
+
     @MainActor
     func testCaptureSettingsSnapshotsIfRequested() throws {
         guard let outputDir = ProcessInfo.processInfo.environment["EAVE_CAPTURE_SETTINGS_DIR"],
@@ -1069,6 +1186,8 @@ final class EaveCoreTests: XCTestCase {
         let coordinator = AppCoordinator()
         let savedAppearance = coordinator.settings.appearanceMode
         let savedExpand = coordinator.settings.expandOnEaveHover
+        let savedClickMode = coordinator.settings.clickDisplayMode
+        let savedAlwaysHidden = coordinator.settings.enableAlwaysHiddenSection
         let savedDisplayMode = coordinator.settings.hoverDisplayMode
         let savedLayoutMode = coordinator.settings.secondRowLayoutMode
         let savedItemsPerRow = coordinator.settings.secondRowItemsPerRow
@@ -1078,6 +1197,8 @@ final class EaveCoreTests: XCTestCase {
         defer {
             coordinator.settings.appearanceMode = savedAppearance
             coordinator.settings.expandOnEaveHover = savedExpand
+            coordinator.settings.clickDisplayMode = savedClickMode
+            coordinator.settings.enableAlwaysHiddenSection = savedAlwaysHidden
             coordinator.settings.hoverDisplayMode = savedDisplayMode
             coordinator.settings.secondRowLayoutMode = savedLayoutMode
             coordinator.settings.secondRowItemsPerRow = savedItemsPerRow
@@ -1086,6 +1207,8 @@ final class EaveCoreTests: XCTestCase {
             coordinator.settings.watchedBundleIDs = savedWatched
         }
 
+        coordinator.settings.clickDisplayMode = .secondRow
+        coordinator.settings.enableAlwaysHiddenSection = true
         coordinator.settings.expandOnEaveHover = true
         coordinator.settings.hoverDisplayMode = .secondRow
         coordinator.settings.secondRowLayoutMode = .multiRow

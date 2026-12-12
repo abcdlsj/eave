@@ -824,10 +824,11 @@ private struct MenuBarSettingsTab: View {
         VStack(alignment: .leading, spacing: 16) {
             EavePageHeader(
                 title: "Menu Bar",
-                subtitle: "How hidden icons reveal on hover, float in the second row, and tuck away."
+                subtitle: "How hidden icons reveal on click or hover, organize into sections, and tuck away."
             )
 
             revealBehaviorCard
+            sectionsCard
             densityCard
 
             HStack {
@@ -835,6 +836,7 @@ private struct MenuBarSettingsTab: View {
                     withAnimation(EaveMotion.microSpring) {
                         settings.resetMenuBarBehavior()
                     }
+                    coordinator.syncAlwaysHiddenSection()
                     coordinator.syncHoverSettings()
                 }
                 Spacer()
@@ -847,13 +849,55 @@ private struct MenuBarSettingsTab: View {
         }
     }
 
+    private var usesSecondRow: Bool {
+        settings.clickDisplayMode == .secondRow
+            || (settings.expandOnEaveHover && settings.hoverDisplayMode == .secondRow)
+    }
+
     private var revealBehaviorCard: some View {
         EaveSettingsCard("Reveal Behavior") {
-            EaveSettingsToggleRow(
-                "Auto-rehide expanded items",
-                subtitle: "Collapses automatically after 8s of inactivity or when switching apps.",
-                isOn: $settings.rehideAutomatically
-            )
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Click Eave icon")
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundStyle(.primary)
+                    Text(
+                        settings.clickDisplayMode == .secondRow
+                            ? "Opens a floating Second Row tray — unaffected by the notch."
+                            : "Expands hidden icons directly inside the macOS menu bar."
+                    )
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 10) {
+                    DisplayStyleCard(
+                        mode: .secondRow,
+                        title: "Second Row",
+                        subtitle: "Floating tray below menu bar",
+                        isSelected: settings.clickDisplayMode == .secondRow
+                    ) {
+                        withAnimation(EaveMotion.microSpring) {
+                            settings.clickDisplayMode = .secondRow
+                        }
+                        coordinator.syncHoverSettings()
+                    }
+
+                    DisplayStyleCard(
+                        mode: .inline,
+                        title: "Inline",
+                        subtitle: "Expand directly in macOS bar",
+                        isSelected: settings.clickDisplayMode == .inline
+                    ) {
+                        withAnimation(EaveMotion.microSpring) {
+                            settings.clickDisplayMode = .inline
+                        }
+                        coordinator.syncHoverSettings()
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
 
             EaveCardDivider()
 
@@ -869,33 +913,40 @@ private struct MenuBarSettingsTab: View {
             if settings.expandOnEaveHover {
                 EaveCardDivider()
 
-                HStack(spacing: 10) {
-                    DisplayStyleCard(
-                        mode: .secondRow,
-                        title: "Second Row",
-                        subtitle: "Floating tray below menu bar",
-                        isSelected: settings.hoverDisplayMode == .secondRow
-                    ) {
-                        withAnimation(EaveMotion.microSpring) {
-                            settings.hoverDisplayMode = .secondRow
-                        }
-                        coordinator.syncHoverSettings()
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Hover style")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(.primary)
+                        Text(
+                            settings.hoverDisplayMode == .secondRow
+                                ? "Float hidden icons in the Second Row tray."
+                                : "Expand hidden icons inline in the menu bar."
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
                     }
 
-                    DisplayStyleCard(
-                        mode: .inline,
-                        title: "Inline",
-                        subtitle: "Expand directly in macOS bar",
-                        isSelected: settings.hoverDisplayMode == .inline
-                    ) {
-                        withAnimation(EaveMotion.microSpring) {
-                            settings.hoverDisplayMode = .inline
-                        }
-                        coordinator.syncHoverSettings()
-                    }
+                    Spacer(minLength: 8)
+
+                    EaveSegmentedControl(
+                        items: [
+                            (.secondRow, "Second Row"),
+                            (.inline, "Inline")
+                        ],
+                        selection: Binding(
+                            get: { settings.hoverDisplayMode },
+                            set: { newValue in
+                                withAnimation(EaveMotion.microSpring) {
+                                    settings.hoverDisplayMode = newValue
+                                }
+                                coordinator.syncHoverSettings()
+                            }
+                        )
+                    )
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 12)
+                .padding(.vertical, 11)
                 .transition(.opacity)
 
                 EaveCardDivider()
@@ -908,66 +959,195 @@ private struct MenuBarSettingsTab: View {
                     step: 0.05,
                     valueText: String(format: "%.2fs", settings.hoverDelaySeconds)
                 )
+            }
 
-                if settings.hoverDisplayMode == .secondRow {
-                    EaveCardDivider()
+            if usesSecondRow {
+                EaveCardDivider()
 
-                    HStack(alignment: .center, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Overflow layout")
-                                .font(.system(size: 13, weight: .regular))
-                                .foregroundStyle(.primary)
-                            Text(
-                                settings.secondRowLayoutMode == .horizontalScroll
-                                    ? "Single sleek row with horizontal swipe."
-                                    : "Wrap extra icons onto new rows automatically."
-                            )
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(.secondary)
-                        }
-
-                        Spacer(minLength: 8)
-
-                        EaveSegmentedControl(
-                            items: [
-                                (.horizontalScroll, "Scroll"),
-                                (.multiRow, "Multi-Row")
-                            ],
-                            selection: Binding(
-                                get: { settings.secondRowLayoutMode },
-                                set: {
-                                    settings.secondRowLayoutMode = $0
-                                    coordinator.syncHoverSettings()
-                                }
-                            )
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Second Row overflow")
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(.primary)
+                        Text(
+                            settings.secondRowLayoutMode == .horizontalScroll
+                                ? "Single sleek row with horizontal swipe."
+                                : "Wrap extra icons onto new rows automatically."
                         )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
 
-                    EaveCardDivider()
+                    Spacer(minLength: 8)
 
-                    EaveSettingsSliderRow(
-                        "Items per row",
-                        value: Binding(
-                            get: { Double(settings.secondRowItemsPerRow) },
-                            set: { settings.secondRowItemsPerRow = Int($0.rounded()) }
-                        ),
-                        in: Double(EaveSettings.secondRowItemsPerRowRange.lowerBound)...Double(EaveSettings.secondRowItemsPerRowRange.upperBound),
-                        step: 1,
-                        valueText: "\(settings.secondRowItemsPerRow) / row"
-                    ) {
-                        Button("Preview") {
-                            coordinator.showSecondRowBar(pinnedForPreview: true)
+                    EaveSegmentedControl(
+                        items: [
+                            (.horizontalScroll, "Scroll"),
+                            (.multiRow, "Multi-Row")
+                        ],
+                        selection: Binding(
+                            get: { settings.secondRowLayoutMode },
+                            set: {
+                                settings.secondRowLayoutMode = $0
+                                coordinator.syncHoverSettings()
+                            }
+                        )
+                    )
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+
+                EaveCardDivider()
+
+                EaveSettingsSliderRow(
+                    "Items per row",
+                    value: Binding(
+                        get: { Double(settings.secondRowItemsPerRow) },
+                        set: { settings.secondRowItemsPerRow = Int($0.rounded()) }
+                    ),
+                    in: Double(EaveSettings.secondRowItemsPerRowRange.lowerBound)...Double(EaveSettings.secondRowItemsPerRowRange.upperBound),
+                    step: 1,
+                    valueText: "\(settings.secondRowItemsPerRow) / row"
+                ) {
+                    Button("Preview") {
+                        coordinator.showSecondRowBar(pinnedForPreview: true)
+                    }
+                    .buttonStyle(EaveSecondaryButtonStyle(compact: true))
+                }
+                .onChange(of: settings.secondRowItemsPerRow) { _, _ in
+                    coordinator.syncHoverSettings()
+                }
+            }
+
+            EaveCardDivider()
+
+            EaveSettingsToggleRow(
+                "Auto-rehide expanded items",
+                subtitle: "Collapses automatically after 8s of inactivity or when switching apps.",
+                isOn: $settings.rehideAutomatically
+            )
+        }
+    }
+
+    private var sectionsCard: some View {
+        EaveSettingsCard("Sections") {
+            EaveSettingsToggleRow(
+                "Always-Hidden section",
+                subtitle: "Add a second ◦ divider for rarely used icons. Only icons between ◦ and • reveal normally.",
+                isOn: $settings.enableAlwaysHiddenSection.animation(EaveMotion.microSpring)
+            )
+            .onChange(of: settings.enableAlwaysHiddenSection) { _, _ in
+                coordinator.syncAlwaysHiddenSection()
+            }
+
+            if settings.enableAlwaysHiddenSection {
+                EaveCardDivider()
+
+                VStack(alignment: .leading, spacing: 10) {
+                    threeSectionDiagram
+
+                    HStack(alignment: .center, spacing: 10) {
+                        HStack(spacing: 4) {
+                            EaveKeycap(label: "⌥", fontSize: 9.5, horizontalPadding: 4.5, verticalPadding: 1.5)
+                            Text("+ click Eave to reveal Always-Hidden, or")
+                            EaveKeycap(label: "⌘", fontSize: 9.5, horizontalPadding: 4.5, verticalPadding: 1.5)
+                            Text("-drag across ◦ and •.")
+                        }
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+
+                        Spacer(minLength: 4)
+
+                        Button(coordinator.menuBarManager.isAlwaysHiddenExpanded ? "Collapse" : "Show Dividers") {
+                            if coordinator.menuBarManager.isAlwaysHiddenExpanded {
+                                coordinator.menuBarManager.collapseAll()
+                            } else {
+                                coordinator.menuBarManager.expandAllSections()
+                            }
                         }
                         .buttonStyle(EaveSecondaryButtonStyle(compact: true))
                     }
-                    .onChange(of: settings.secondRowItemsPerRow) { _, _ in
-                        coordinator.syncHoverSettings()
-                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .transition(.opacity)
             }
         }
+    }
+
+    private var threeSectionDiagram: some View {
+        HStack(spacing: 0) {
+            sectionDiagramSegment(
+                label: "Always-Hidden",
+                icons: ["gearshape", "bell.slash"],
+                dimmed: true
+            )
+
+            // Hollow ring `◦` divider
+            Circle()
+                .strokeBorder(Color.primary.opacity(0.55), lineWidth: 1.25)
+                .frame(width: 5.5, height: 5.5)
+                .padding(.horizontal, 7)
+
+            sectionDiagramSegment(
+                label: "Hidden",
+                icons: ["bubble.left", "network", "cloud"],
+                dimmed: false
+            )
+
+            // Solid dot `•` divider
+            Circle()
+                .fill(Color.primary.opacity(0.70))
+                .frame(width: 4.5, height: 4.5)
+                .padding(.horizontal, 7)
+
+            sectionDiagramSegment(
+                label: "Visible",
+                icons: ["wifi", "battery.100percent"],
+                dimmed: false,
+                showEaveAnchor: true
+            )
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(EavePalette.insetFill(colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(EavePalette.insetBorder(colorScheme), lineWidth: hairline)
+        )
+    }
+
+    private func sectionDiagramSegment(
+        label: String,
+        icons: [String],
+        dimmed: Bool,
+        showEaveAnchor: Bool = false
+    ) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 6) {
+                ForEach(icons, id: \.self) { sym in
+                    Image(systemName: sym)
+                        .font(.system(size: 10.5, weight: .regular))
+                        .foregroundStyle(.primary.opacity(dimmed ? 0.30 : 0.78))
+                }
+                if showEaveAnchor {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.88))
+                        .frame(width: 10, height: 4)
+                }
+            }
+            Text(label)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(dimmed ? .tertiary : .secondary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private var densityCard: some View {

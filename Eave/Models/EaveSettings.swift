@@ -19,6 +19,8 @@ final class EaveSettings {
         static let appearanceMode = "eave.appearanceMode"
         static let hasCompletedOnboarding = "eave.hasCompletedOnboarding"
         static let rehideAutomatically = "eave.rehideAutomatically"
+        static let clickDisplayMode = "eave.clickDisplayMode"
+        static let enableAlwaysHiddenSection = "eave.enableAlwaysHiddenSection"
         static let expandOnEaveHover = "eave.expandOnEaveHover"
         static let hoverDelaySeconds = "eave.hoverDelaySeconds"
         static let hoverDisplayMode = "eave.hoverDisplayMode"
@@ -48,6 +50,16 @@ final class EaveSettings {
     /// Unified auto-rehide preference: automatically collapses expanded items after inactivity or app switch.
     var rehideAutomatically: Bool {
         didSet { defaults.set(rehideAutomatically, forKey: Key.rehideAutomatically) }
+    }
+
+    /// How hidden items reveal when left-clicking the Eave icon (or pressing the toggle hotkey).
+    var clickDisplayMode: HoverDisplayMode {
+        didSet { defaults.set(clickDisplayMode.rawValue, forKey: Key.clickDisplayMode) }
+    }
+
+    /// Enables a third Always-Hidden section to the left of a second `◦` divider (Ice-style 3-section layout).
+    var enableAlwaysHiddenSection: Bool {
+        didSet { defaults.set(enableAlwaysHiddenSection, forKey: Key.enableAlwaysHiddenSection) }
     }
 
     var expandOnEaveHover: Bool {
@@ -117,6 +129,13 @@ final class EaveSettings {
 
         self.hasCompletedOnboarding = defaults.object(forKey: Key.hasCompletedOnboarding) as? Bool ?? false
         self.rehideAutomatically = defaults.object(forKey: Key.rehideAutomatically) as? Bool ?? true
+        if let rawClickMode = defaults.string(forKey: Key.clickDisplayMode),
+           let clickMode = HoverDisplayMode(rawValue: rawClickMode) {
+            self.clickDisplayMode = clickMode
+        } else {
+            self.clickDisplayMode = .secondRow
+        }
+        self.enableAlwaysHiddenSection = defaults.object(forKey: Key.enableAlwaysHiddenSection) as? Bool ?? false
         self.expandOnEaveHover = defaults.object(forKey: Key.expandOnEaveHover) as? Bool ?? true
         self.hoverDelaySeconds = defaults.object(forKey: Key.hoverDelaySeconds) as? Double ?? 0.20
 
@@ -178,9 +197,11 @@ final class EaveSettings {
 
     // MARK: - Section Resets (Settings "Restore Defaults")
 
-    /// Restores auto-rehide and hover reveal / Second Row behavior to first-launch defaults.
+    /// Restores auto-rehide, click/hover reveal, Second Row, and section behavior to first-launch defaults.
     func resetMenuBarBehavior() {
         rehideAutomatically = true
+        clickDisplayMode = .secondRow
+        enableAlwaysHiddenSection = false
         expandOnEaveHover = true
         hoverDelaySeconds = 0.20
         hoverDisplayMode = .secondRow

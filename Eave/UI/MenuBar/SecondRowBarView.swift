@@ -264,7 +264,7 @@ struct SecondRowBarView: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.primary)
                     HStack(spacing: 4) {
-                        Text("Click the Eave icon to show the • divider, then")
+                        Text("Show the • divider, then")
                         EaveKeycap(label: "⌘", fontSize: 9.5, horizontalPadding: 4.5, verticalPadding: 1.5)
                         Text("-drag icons left of it.")
                     }
