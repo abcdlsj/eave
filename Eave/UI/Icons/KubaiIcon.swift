@@ -363,8 +363,38 @@ enum KubaiIcon {
         strokeWidth: CGFloat = 1.75,
         tint: NSColor? = nil
     ) -> NSImage {
-        let primitives = name.primitives
-        let parsed = primitives.map { (SVGPathParser.parse($0.pathData), $0.isStroked, $0.isFilled) }
+        struct ParsedCutout {
+            let path: CGPath
+            let isStroked: Bool
+            let isFilled: Bool
+            let strokeWidth: CGFloat
+        }
+        struct ParsedPrimitive {
+            let path: CGPath
+            let isStroked: Bool
+            let isFilled: Bool
+            let strokeWidthMultiplier: CGFloat
+            let scaleAroundCenter: CGFloat
+            let maskCutouts: [ParsedCutout]
+        }
+
+        let parsed = name.primitives.map { prim in
+            ParsedPrimitive(
+                path: SVGPathParser.parse(prim.pathData),
+                isStroked: prim.isStroked,
+                isFilled: prim.isFilled,
+                strokeWidthMultiplier: prim.strokeWidthMultiplier,
+                scaleAroundCenter: prim.scaleAroundCenter,
+                maskCutouts: prim.maskCutouts.map { cutout in
+                    ParsedCutout(
+                        path: SVGPathParser.parse(cutout.pathData),
+                        isStroked: cutout.isStroked,
+                        isFilled: cutout.isFilled,
+                        strokeWidth: cutout.strokeWidth
+                    )
+                }
+            )
+        }
 
         let img = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
@@ -377,18 +407,55 @@ enum KubaiIcon {
             let color = tint ?? NSColor.labelColor
             ctx.setStrokeColor(color.cgColor)
             ctx.setFillColor(color.cgColor)
-            ctx.setLineWidth(strokeWidth)
             ctx.setLineCap(.round)
             ctx.setLineJoin(.round)
 
-            for (cgPath, isStroked, isFilled) in parsed {
-                ctx.addPath(cgPath)
+            func drawShape(_ path: CGPath, isStroked: Bool, isFilled: Bool, lineWidth: CGFloat) {
+                ctx.setLineWidth(lineWidth)
+                ctx.addPath(path)
                 if isFilled && isStroked {
                     ctx.drawPath(using: .fillStroke)
                 } else if isFilled {
                     ctx.fillPath()
                 } else if isStroked {
                     ctx.strokePath()
+                }
+            }
+
+            for prim in parsed {
+                let hasCutouts = !prim.maskCutouts.isEmpty
+                if hasCutouts {
+                    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+                }
+
+                ctx.saveGState()
+                if prim.scaleAroundCenter != 1.0 {
+                    ctx.translateBy(x: 12, y: 12)
+                    ctx.scaleBy(x: prim.scaleAroundCenter, y: prim.scaleAroundCenter)
+                    ctx.translateBy(x: -12, y: -12)
+                }
+                drawShape(
+                    prim.path,
+                    isStroked: prim.isStroked,
+                    isFilled: prim.isFilled,
+                    lineWidth: strokeWidth * prim.strokeWidthMultiplier
+                )
+                ctx.restoreGState()
+
+                if hasCutouts {
+                    ctx.saveGState()
+                    ctx.setBlendMode(.clear)
+                    let cutoutScale = strokeWidth / 1.75
+                    for cutout in prim.maskCutouts {
+                        drawShape(
+                            cutout.path,
+                            isStroked: cutout.isStroked,
+                            isFilled: cutout.isFilled,
+                            lineWidth: cutout.strokeWidth * cutoutScale
+                        )
+                    }
+                    ctx.restoreGState()
+                    ctx.endTransparencyLayer()
                 }
             }
 

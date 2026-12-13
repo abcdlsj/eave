@@ -1292,11 +1292,55 @@ final class EaveCoreTests: XCTestCase {
     @MainActor
     func testAllKubaiIconsRenderCleanly() {
         XCTAssertGreaterThanOrEqual(KubaiIconName.allCases.count, 40)
+        let px = 32
         for icon in KubaiIconName.allCases {
             XCTAssertFalse(icon.primitives.isEmpty, "Icon \(icon.rawValue) has no primitives")
             let image = KubaiIcon.image(icon, size: 16, strokeWidth: 1.75)
             XCTAssertEqual(image.size, NSSize(width: 16, height: 16))
             XCTAssertTrue(image.isTemplate)
+
+            guard let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil,
+                pixelsWide: px,
+                pixelsHigh: px,
+                bitsPerSample: 8,
+                samplesPerPixel: 4,
+                hasAlpha: true,
+                isPlanar: false,
+                colorSpaceName: .deviceRGB,
+                bytesPerRow: px * 4,
+                bitsPerPixel: 32
+            ), let ctx = NSGraphicsContext(bitmapImageRep: rep) else {
+                XCTFail("Failed to allocate bitmap context for \(icon.rawValue)")
+                continue
+            }
+
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = ctx
+            image.draw(in: NSRect(x: 0, y: 0, width: px, height: px))
+            NSGraphicsContext.restoreGraphicsState()
+
+            guard let data = rep.bitmapData else {
+                XCTFail("Missing bitmap data for \(icon.rawValue)")
+                continue
+            }
+
+            var opaqueCount = 0
+            for y in 0..<px {
+                for x in 0..<px {
+                    let alpha = data[(y * px + x) * 4 + 3]
+                    if alpha > 20 { opaqueCount += 1 }
+                }
+            }
+            let ratio = Double(opaqueCount) / Double(px * px)
+            XCTAssertGreaterThan(ratio, 0.01, "Icon \(icon.rawValue) rendered blank")
+            XCTAssertLessThan(ratio, 0.50, "Icon \(icon.rawValue) has suspiciously high fill coverage (\(ratio)) — possible SVG mask leak")
+
+            let corners = [(0, 0), (px - 1, 0), (0, px - 1), (px - 1, px - 1)]
+            for (cx, cy) in corners {
+                let alpha = data[(cy * px + cx) * 4 + 3]
+                XCTAssertEqual(alpha, 0, "Icon \(icon.rawValue) filled corner (\(cx),\(cy)) — possible SVG mask rect leak")
+            }
         }
     }
 }
