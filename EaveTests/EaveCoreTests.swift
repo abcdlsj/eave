@@ -1158,18 +1158,18 @@ final class EaveCoreTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let settings = EaveSettings(defaults: defaults)
-        XCTAssertEqual(settings.clickDisplayMode, .secondRow)
+        XCTAssertEqual(settings.clickDisplayMode, .inline)
         XCTAssertFalse(settings.enableAlwaysHiddenSection)
 
-        settings.clickDisplayMode = .inline
+        settings.clickDisplayMode = .secondRow
         settings.enableAlwaysHiddenSection = true
 
         let reloaded = EaveSettings(defaults: defaults)
-        XCTAssertEqual(reloaded.clickDisplayMode, .inline)
+        XCTAssertEqual(reloaded.clickDisplayMode, .secondRow)
         XCTAssertTrue(reloaded.enableAlwaysHiddenSection)
 
         reloaded.resetMenuBarBehavior()
-        XCTAssertEqual(reloaded.clickDisplayMode, .secondRow)
+        XCTAssertEqual(reloaded.clickDisplayMode, .inline)
         XCTAssertFalse(reloaded.enableAlwaysHiddenSection)
     }
 

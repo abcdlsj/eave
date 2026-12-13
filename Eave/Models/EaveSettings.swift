@@ -133,7 +133,7 @@ final class EaveSettings {
            let clickMode = HoverDisplayMode(rawValue: rawClickMode) {
             self.clickDisplayMode = clickMode
         } else {
-            self.clickDisplayMode = .secondRow
+            self.clickDisplayMode = .inline
         }
         self.enableAlwaysHiddenSection = defaults.object(forKey: Key.enableAlwaysHiddenSection) as? Bool ?? false
         self.expandOnEaveHover = defaults.object(forKey: Key.expandOnEaveHover) as? Bool ?? true
@@ -200,7 +200,7 @@ final class EaveSettings {
     /// Restores auto-rehide, click/hover reveal, Second Row, and section behavior to first-launch defaults.
     func resetMenuBarBehavior() {
         rehideAutomatically = true
-        clickDisplayMode = .secondRow
+        clickDisplayMode = .inline
         enableAlwaysHiddenSection = false
         expandOnEaveHover = true
         hoverDelaySeconds = 0.20
