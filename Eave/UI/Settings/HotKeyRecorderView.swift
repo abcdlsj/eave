@@ -83,9 +83,8 @@ struct HotKeyRecorderView: View {
                     stopRecording()
                     onChange(nil)
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(.secondary.opacity(0.7))
+                    KubaiIconView(name: .x, size: 11, strokeWidth: 1.9)
+                        .foregroundStyle(.secondary.opacity(0.75))
                         .frame(width: 20, height: 20)
                         .background(Circle().fill(Color.primary.opacity(0.05)))
                         .contentShape(Circle())

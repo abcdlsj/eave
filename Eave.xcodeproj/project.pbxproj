@@ -37,10 +37,12 @@
 		B46B1B5B20ABB1EFD398BD5F /* LaunchAtLoginService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2E4D987DFA6DF8200B706E /* LaunchAtLoginService.swift */; };
 		BDFC17939B5BCE38530FD727 /* MenuBarSearchPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE22ECF8585B626AFBF61B6 /* MenuBarSearchPanel.swift */; };
 		BE2FBA243544699A28762A21 /* MenuBarSpacingManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECEF33195E368750CF215899 /* MenuBarSpacingManager.swift */; };
+		C46DEA688985981BF1B1815A /* KubaiIconsGenerated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B91713F68C0815CA26C366 /* KubaiIconsGenerated.swift */; };
 		C540C58BA7546F171EAEC5DD /* NotchPanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F47743A732D02C813720F31 /* NotchPanelController.swift */; };
 		CD57C810A917465183E4F3C7 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C554A4BC82A054F7C34D43F7 /* Assets.xcassets */; };
 		D095C2B451D2A55D8CB9D078 /* MenuBarModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A798A5F6CCAB8AA615D646CF /* MenuBarModels.swift */; };
 		DE629070ED3FA72CE195F1A9 /* AutoUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C74D18A0805FB2C5BF6721D /* AutoUpdater.swift */; };
+		DEBEDBA556DF92774FE262C2 /* KubaiIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE24492AE6F5FEAC6209DBB0 /* KubaiIcon.swift */; };
 		F0AFC1D6DF21832C54A61F02 /* MenuBarManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BFF31D6ECADB9071B56A235 /* MenuBarManager.swift */; };
 		F3774B436A2098EC11F0D528 /* SecondRowBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7C4FC93C7679EAEE9FEF22 /* SecondRowBarController.swift */; };
 		F78E61EBF22C5941A3A4F39C /* HotKeyManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7C82268E7E9A27FB9248A6E /* HotKeyManager.swift */; };
@@ -79,6 +81,7 @@
 		8D9896D4C9DB2E80CB240563 /* EaveSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EaveSettings.swift; sourceTree = "<group>"; };
 		8F47743A732D02C813720F31 /* NotchPanelController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchPanelController.swift; sourceTree = "<group>"; };
 		8FB4CF49C7AC84E5B676C2A3 /* AppIconService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppIconService.swift; sourceTree = "<group>"; };
+		91B91713F68C0815CA26C366 /* KubaiIconsGenerated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KubaiIconsGenerated.swift; sourceTree = "<group>"; };
 		92812A82DBA46E2DF1F4F35D /* AutoUpdaterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoUpdaterTests.swift; sourceTree = "<group>"; };
 		A798A5F6CCAB8AA615D646CF /* MenuBarModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarModels.swift; sourceTree = "<group>"; };
 		A8A3D16434A76D2B76DC175B /* Eave.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Eave.entitlements; sourceTree = "<group>"; };
@@ -88,6 +91,7 @@
 		C4D18F6E17192294763A9C38 /* MenuBarAXWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarAXWatcher.swift; sourceTree = "<group>"; };
 		C554A4BC82A054F7C34D43F7 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C8A82CF44B381502C961FCE1 /* SignalHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalHub.swift; sourceTree = "<group>"; };
+		CE24492AE6F5FEAC6209DBB0 /* KubaiIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KubaiIcon.swift; sourceTree = "<group>"; };
 		D1774C6F7E8BF81B85E23190 /* EaveDesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EaveDesignSystem.swift; sourceTree = "<group>"; };
 		D35FFFA469ED667D5EBC389B /* NotchPeekView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchPeekView.swift; sourceTree = "<group>"; };
 		D5D47B03CA7EDB9ED825FB72 /* HotKeyRecorderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotKeyRecorderView.swift; sourceTree = "<group>"; };
@@ -120,6 +124,15 @@
 				E30548DE88F127CF1C9E0BC0 /* SettingsView.swift */,
 			);
 			path = Settings;
+			sourceTree = "<group>";
+		};
+		19BCFBA27C8DEADCE390DF82 /* Icons */ = {
+			isa = PBXGroup;
+			children = (
+				CE24492AE6F5FEAC6209DBB0 /* KubaiIcon.swift */,
+				91B91713F68C0815CA26C366 /* KubaiIconsGenerated.swift */,
+			);
+			path = Icons;
 			sourceTree = "<group>";
 		};
 		26A2333F5F54657EB08DB067 /* Notch */ = {
@@ -230,6 +243,7 @@
 		C01036F34CE57E5B8A4F31FC /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				19BCFBA27C8DEADCE390DF82 /* Icons */,
 				C74E22D0A2EA45F4CA9A2919 /* MenuBar */,
 				FBA689782C05310327468AC8 /* Notch */,
 				6FD22C0C9D6119E9D7B9C350 /* Onboarding */,
@@ -354,7 +368,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 2600;
 				TargetAttributes = {
 					425C2284C57448789046421A = {
 						ProvisioningStyle = Automatic;
@@ -419,6 +433,8 @@
 				407C6EF91C9BDB825EAE7BC4 /* EaveSettings.swift in Sources */,
 				F78E61EBF22C5941A3A4F39C /* HotKeyManager.swift in Sources */,
 				1B0E4CE42F1B41FAA325D606 /* HotKeyRecorderView.swift in Sources */,
+				DEBEDBA556DF92774FE262C2 /* KubaiIcon.swift in Sources */,
+				C46DEA688985981BF1B1815A /* KubaiIconsGenerated.swift in Sources */,
 				B46B1B5B20ABB1EFD398BD5F /* LaunchAtLoginService.swift in Sources */,
 				489A7A16889CDC72F53A0317 /* MenuBarAXWatcher.swift in Sources */,
 				328D96051E02F7A87EE70C9F /* MenuBarClickForwarder.swift in Sources */,

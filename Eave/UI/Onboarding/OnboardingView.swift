@@ -164,8 +164,7 @@ struct OnboardingView: View {
                     } label: {
                         HStack(spacing: 4) {
                             if isPast {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 8, weight: .bold))
+                                KubaiIconView(name: .check, size: 9.5, strokeWidth: 2.1)
                             }
                             Text(step.shortLabel)
                                 .font(.system(size: 10.5, weight: isCurrent ? .semibold : .medium))
@@ -277,8 +276,7 @@ struct OnboardingView: View {
             }
 
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 11.5, weight: .medium))
+                KubaiIconView(name: .search, size: 13, strokeWidth: 1.8)
                     .foregroundStyle(.secondary)
                 Text("Tip: Press")
                     .font(.system(size: 11.5))
@@ -342,8 +340,7 @@ struct OnboardingView: View {
 
                         Spacer()
 
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 14, weight: .medium))
+                        KubaiIconView(name: isSelected ? .circleCheck : .circle, size: 15, strokeWidth: 1.8)
                             .foregroundStyle(isSelected ? Color.primary : Color.secondary.opacity(0.35))
                     }
 
@@ -379,23 +376,19 @@ struct OnboardingView: View {
             HStack(spacing: 6) {
                 Spacer(minLength: 0)
                 if mode == .inline {
-                    ForEach(["bubble.left", "network", "cloud"], id: \.self) { sym in
-                        Image(systemName: sym)
-                            .font(.system(size: 9.5, weight: .medium))
+                    ForEach([KubaiIconName.messageCircle, .globe, .cloud], id: \.self) { icon in
+                        KubaiIconView(name: icon, size: 11, strokeWidth: 1.7)
                             .foregroundStyle(.primary.opacity(0.70))
                     }
                     Circle()
                         .fill(Color.primary.opacity(0.45))
                         .frame(width: 3, height: 3)
                 }
-                Image(systemName: "rectangle.topthird.inset.filled")
-                    .font(.system(size: 10, weight: .semibold))
+                KubaiIconView(name: .panelTop, size: 11.5, strokeWidth: 1.8)
                     .foregroundStyle(.primary)
-                Image(systemName: "wifi")
-                    .font(.system(size: 9.5))
+                KubaiIconView(name: .wifi, size: 11, strokeWidth: 1.7)
                     .foregroundStyle(.tertiary)
-                Image(systemName: "battery.100percent")
-                    .font(.system(size: 9.5))
+                KubaiIconView(name: .battery, size: 11, strokeWidth: 1.7)
                     .foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 10)
@@ -412,9 +405,8 @@ struct OnboardingView: View {
             if mode == .secondRow {
                 // Floating second-row shelf beneath the menu bar
                 HStack(spacing: 5) {
-                    ForEach(["bubble.left", "network", "cloud", "terminal"], id: \.self) { sym in
-                        Image(systemName: sym)
-                            .font(.system(size: 9.5, weight: .medium))
+                    ForEach([KubaiIconName.messageCircle, .globe, .cloud, .terminal], id: \.self) { icon in
+                        KubaiIconView(name: icon, size: 11, strokeWidth: 1.7)
                             .foregroundStyle(.primary.opacity(0.82))
                             .frame(width: 22, height: 22)
                             .background(
@@ -468,8 +460,7 @@ struct OnboardingView: View {
                                     : EavePalette.pillFill(effectiveColorScheme)
                             )
                             .frame(width: 34, height: 34)
-                        Image(systemName: granted ? "checkmark.shield.fill" : "hand.raised.fill")
-                            .font(.system(size: 14.5, weight: .medium))
+                        KubaiIconView(name: granted ? .shieldCheck : .hand, size: 16, strokeWidth: 1.8)
                             .foregroundStyle(
                                 granted
                                     ? Color.green
@@ -520,15 +511,15 @@ struct OnboardingView: View {
 
                 VStack(alignment: .leading, spacing: 9) {
                     privacyBenefitRow(
-                        symbol: "square.grid.2x2",
+                        icon: .layoutGrid,
                         text: "Instant hidden-app discovery for Second Row & Quick Search"
                     )
                     privacyBenefitRow(
-                        symbol: "cursorarrow.click.2",
+                        icon: .cursor,
                         text: "Left & right click forwarding to menu-bar utilities like Tailscale"
                     )
                     privacyBenefitRow(
-                        symbol: "bell.badge",
+                        icon: .bellDot,
                         text: "Automatic notch alerts when hidden apps get unread Dock badges"
                     )
                 }
@@ -546,8 +537,7 @@ struct OnboardingView: View {
             .animation(EaveMotion.microSpring, value: granted)
 
             HStack(spacing: 8) {
-                Image(systemName: "eye.slash")
-                    .font(.system(size: 11, weight: .medium))
+                KubaiIconView(name: .eyeOff, size: 12.5, strokeWidth: 1.75)
                     .foregroundStyle(.secondary)
                 Text("Zero Screen Recording permission · Native macOS app icons only · 100% local.")
                     .font(.system(size: 11))
@@ -567,10 +557,9 @@ struct OnboardingView: View {
         }
     }
 
-    private func privacyBenefitRow(symbol: String, text: String) -> some View {
+    private func privacyBenefitRow(icon: KubaiIconName, text: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
+            KubaiIconView(name: icon, size: 12.5, strokeWidth: 1.75)
                 .foregroundStyle(.secondary)
                 .frame(width: 16, alignment: .center)
             Text(text)
@@ -595,8 +584,7 @@ struct OnboardingView: View {
 
                     HStack(spacing: 0) {
                         if settings.enableNotchPeek {
-                            Image(systemName: "bell.fill")
-                                .font(.system(size: 8.5, weight: .medium))
+                            KubaiIconView(name: .bell, size: 10, strokeWidth: 1.8)
                                 .foregroundStyle(.white.opacity(0.86))
                                 .frame(width: 28)
                                 .transition(.opacity)
@@ -643,8 +631,7 @@ struct OnboardingView: View {
                         }
                     } label: {
                         HStack(spacing: 5) {
-                            Image(systemName: previewSentFeedback ? "checkmark" : "sparkles")
-                                .font(.system(size: 10, weight: .semibold))
+                            KubaiIconView(name: previewSentFeedback ? .check : .sparkle, size: 11.5, strokeWidth: 1.85)
                             Text(previewSentFeedback ? "Alert Sent" : "Preview Notch Alert")
                         }
                     }
@@ -736,8 +723,7 @@ struct OnboardingView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text(currentStep == .privacy && !coordinator.permissions.hasAccessibility ? "Skip for now" : "Continue")
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 10, weight: .semibold))
+                        KubaiIconView(name: .arrowRight, size: 11.5, strokeWidth: 1.85)
                     }
                 }
                 .buttonStyle(EaveProminentButtonStyle())
@@ -790,10 +776,10 @@ private struct OnboardingMenuBarDemoStage: View {
                 // Hidden section zone
                 HStack(spacing: 7) {
                     if phase != 2 {
-                        demoIcon("bubble.left", dimmed: true)
-                        demoIcon("cloud", dimmed: true)
+                        demoIcon(.messageCircle, dimmed: true)
+                        demoIcon(.cloud, dimmed: true)
                         if phase == 1 {
-                            demoIcon("terminal", highlighted: true)
+                            demoIcon(.terminal, highlighted: true)
                                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                         }
                     }
@@ -824,12 +810,11 @@ private struct OnboardingMenuBarDemoStage: View {
                 // Visible section
                 HStack(spacing: 8) {
                     if phase == 0 {
-                        demoIcon("terminal", highlighted: true)
+                        demoIcon(.terminal, highlighted: true)
                             .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
                     }
-                    demoIcon("network", dimmed: false)
-                    Image(systemName: "rectangle.topthird.inset.filled")
-                        .font(.system(size: 11.5, weight: .semibold))
+                    demoIcon(.globe, dimmed: false)
+                    KubaiIconView(name: .panelTop, size: 12.5, strokeWidth: 1.8)
                         .foregroundStyle(.primary)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 3)
@@ -837,8 +822,8 @@ private struct OnboardingMenuBarDemoStage: View {
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(Color.primary.opacity(0.09))
                         )
-                    demoIcon("wifi", dimmed: true)
-                    demoIcon("battery.100percent", dimmed: true)
+                    demoIcon(.wifi, dimmed: true)
+                    demoIcon(.battery, dimmed: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -883,9 +868,8 @@ private struct OnboardingMenuBarDemoStage: View {
         }
     }
 
-    private func demoIcon(_ symbol: String, dimmed: Bool = false, highlighted: Bool = false) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 11, weight: highlighted ? .semibold : .medium))
+    private func demoIcon(_ icon: KubaiIconName, dimmed: Bool = false, highlighted: Bool = false) -> some View {
+        KubaiIconView(name: icon, size: 12, strokeWidth: highlighted ? 1.9 : 1.7)
             .foregroundStyle(
                 highlighted
                     ? Color.primary

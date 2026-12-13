@@ -34,11 +34,11 @@ extension AppAppearanceMode {
         }
     }
 
-    var symbol: String {
+    var icon: KubaiIconName {
         switch self {
-        case .system: "circle.lefthalf.filled"
-        case .light: "sun.max"
-        case .dark: "moon"
+        case .system: .contrast
+        case .light: .sun
+        case .dark: .moon
         }
     }
 }
@@ -193,10 +193,10 @@ struct EaveTactileButtonStyle: ButtonStyle {
 
 /// Whisper-quiet obsidian icon button for Notch surfaces.
 struct EaveNotchIconButton: View {
-    let symbol: String
+    let icon: KubaiIconName
     let helpText: String
     var size: CGFloat = 24
-    var iconSize: CGFloat = 10.5
+    var iconSize: CGFloat = 11.5
     var spinOnClick: Bool = false
     let action: () -> Void
 
@@ -212,8 +212,7 @@ struct EaveNotchIconButton: View {
             }
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: iconSize, weight: .medium))
+            KubaiIconView(name: icon, size: iconSize, strokeWidth: 1.8)
                 .foregroundStyle(.white.opacity(isHovered ? 0.96 : 0.44))
                 .rotationEffect(.degrees(Double(spinCount) * 360))
                 .frame(width: size, height: size)

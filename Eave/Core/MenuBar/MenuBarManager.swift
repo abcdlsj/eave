@@ -115,7 +115,8 @@ final class MenuBarManager: NSObject {
             configureSeparatorButton(
                 sep,
                 image: Self.makeAlwaysHiddenDividerImage(),
-                tooltip: "Eave Always-Hidden divider: ⌘-drag icons left of ◦ to keep them always hidden (⌥-click Eave to reveal)."
+                tooltip: "Eave Always-Hidden divider: click to hide Always-Hidden items, or ⌘-drag icons left of ◦.",
+                action: #selector(handleAlwaysHiddenSeparatorClick(_:))
             )
             alwaysHiddenSeparator = sep
             applySeparatorLengths()
@@ -147,6 +148,14 @@ final class MenuBarManager: NSObject {
         } else {
             expandAllSections()
         }
+    }
+
+    /// Collapses only the Always-Hidden section while keeping the Hidden section expanded (Ice-style `◦` click).
+    func collapseAlwaysHidden() {
+        guard isAlwaysHiddenExpanded else { return }
+        isAlwaysHiddenExpanded = false
+        applySeparatorLengths()
+        scheduleAutoRehideIfNeeded()
     }
 
     func expandHidden() {
@@ -486,7 +495,8 @@ final class MenuBarManager: NSObject {
         configureSeparatorButton(
             hiddenSeparator,
             image: Self.makeDividerImage(),
-            tooltip: "Eave Hidden divider: ⌘-drag icons left of • to hide them. Keep it left of the Eave icon."
+            tooltip: "Eave Hidden divider: click to hide, ⌥-click for Always-Hidden, or ⌘-drag icons left of •.",
+            action: #selector(handleHiddenSeparatorClick(_:))
         )
 
         syncAlwaysHiddenSection()
@@ -560,7 +570,7 @@ final class MenuBarManager: NSObject {
             icon.size = NSSize(width: 18, height: 18)
             button.image = icon
         } else {
-            button.image = NSImage(systemSymbolName: "rectangle.topthird.inset.filled", accessibilityDescription: "Eave")
+            button.image = KubaiIcon.image(.panelTop, size: 16, strokeWidth: 1.75)
         }
         button.imagePosition = .imageOnly
         // Intentionally omit system toolTip so native macOS tooltip popups never collide with Eave's hover reveal.
@@ -579,7 +589,12 @@ final class MenuBarManager: NSObject {
         toggleHoverView = hoverView
     }
 
-    private func configureSeparatorButton(_ item: NSStatusItem, image: NSImage, tooltip: String) {
+    private func configureSeparatorButton(
+        _ item: NSStatusItem,
+        image: NSImage,
+        tooltip: String,
+        action: Selector
+    ) {
         guard let button = item.button else { return }
         button.image = image
         button.imagePosition = .imageOnly
@@ -587,6 +602,9 @@ final class MenuBarManager: NSObject {
         button.alphaValue = 0.72
         button.toolTip = tooltip
         button.appearsDisabled = false
+        button.target = self
+        button.action = action
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
 
     private func applySeparatorLengths() {
@@ -620,7 +638,7 @@ final class MenuBarManager: NSObject {
 
         if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
             onRequestDismissSecondRow?()
-            presentContextMenu(from: sender)
+            presentContextMenu(from: sender, on: toggleItem)
             return
         }
 
@@ -631,6 +649,47 @@ final class MenuBarManager: NSObject {
         }
 
         performPrimaryToggle(anchorFrame: sender.window?.frame)
+    }
+
+    @objc private func handleHiddenSeparatorClick(_ sender: NSStatusBarButton) {
+        guard !isContextMenuOpen else { return }
+        onWillHandleToggleInteraction?()
+
+        if let event = NSApp.currentEvent,
+           event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            onRequestDismissSecondRow?()
+            presentContextMenu(from: sender, on: hiddenSeparator)
+            return
+        }
+
+        if let event = NSApp.currentEvent,
+           event.modifierFlags.contains(.option),
+           settings.enableAlwaysHiddenSection {
+            toggleAlwaysHidden()
+            return
+        }
+
+        toggleHidden()
+    }
+
+    @objc private func handleAlwaysHiddenSeparatorClick(_ sender: NSStatusBarButton) {
+        guard !isContextMenuOpen else { return }
+        onWillHandleToggleInteraction?()
+
+        if let event = NSApp.currentEvent,
+           event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            onRequestDismissSecondRow?()
+            if let sep = alwaysHiddenSeparator {
+                presentContextMenu(from: sender, on: sep)
+            }
+            return
+        }
+
+        if isAlwaysHiddenExpanded {
+            collapseAlwaysHidden()
+        } else {
+            expandAllSections()
+        }
     }
 
     /// Unified primary toggle invoked by left-clicking the Eave icon or pressing the global Toggle hotkey.
@@ -658,16 +717,14 @@ final class MenuBarManager: NSObject {
         toggleHidden()
     }
 
-    private func presentContextMenu(from button: NSStatusBarButton) {
+    private func presentContextMenu(from button: NSStatusBarButton, on statusItem: NSStatusItem) {
         let menu = NSMenu()
-        let symbolConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
 
-        func makeItem(title: String, symbol: String? = nil, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
+        func makeItem(title: String, icon: KubaiIconName? = nil, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
             let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
             item.target = self
-            if let symbol {
-                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
-                    .withSymbolConfiguration(symbolConfig)
+            if let icon {
+                item.image = KubaiIcon.image(icon, size: 14, strokeWidth: 1.75)
             }
             return item
         }
@@ -676,7 +733,7 @@ final class MenuBarManager: NSObject {
             let barOpen = isSecondRowVisible?() ?? false
             let barItem = makeItem(
                 title: barOpen ? "Hide Bar" : "Show Hidden Bar",
-                symbol: barOpen ? "eye.slash" : "rectangle.bottomthird.inset.filled",
+                icon: barOpen ? .eyeOff : .panelBottom,
                 action: #selector(menuTogglePrimary)
             )
             Self.applyShortcutHint(settings.hotKey(for: .toggleHidden), to: barItem)
@@ -684,37 +741,37 @@ final class MenuBarManager: NSObject {
 
             let dividerItem = makeItem(
                 title: isHiddenExpanded ? "Collapse Dividers" : "Show Dividers…",
-                symbol: isHiddenExpanded ? "chevron.right.to.line" : "arrow.left.and.right",
+                icon: isHiddenExpanded ? .arrowRightToLine : .arrowLeftRight,
                 action: #selector(menuToggleDividersForArrange)
             )
             menu.addItem(dividerItem)
         } else {
             let toggleTitle = isHiddenExpanded ? "Hide" : "Show Hidden"
-            let toggleSymbol = isHiddenExpanded ? "eye.slash" : "eye"
-            let toggleMenuItem = makeItem(title: toggleTitle, symbol: toggleSymbol, action: #selector(menuTogglePrimary))
+            let toggleIcon: KubaiIconName = isHiddenExpanded ? .eyeOff : .eye
+            let toggleMenuItem = makeItem(title: toggleTitle, icon: toggleIcon, action: #selector(menuTogglePrimary))
             Self.applyShortcutHint(settings.hotKey(for: .toggleHidden), to: toggleMenuItem)
             menu.addItem(toggleMenuItem)
 
             if settings.enableAlwaysHiddenSection {
                 let alwaysItem = makeItem(
                     title: isAlwaysHiddenExpanded ? "Hide Always-Hidden" : "Show Always-Hidden",
-                    symbol: isAlwaysHiddenExpanded ? "eye.slash.circle" : "ellipsis.circle",
+                    icon: isAlwaysHiddenExpanded ? .circleOff : .circleEllipsis,
                     action: #selector(menuToggleAlwaysHidden)
                 )
                 menu.addItem(alwaysItem)
             }
         }
 
-        let searchItem = makeItem(title: "Search…", symbol: "magnifyingglass", action: #selector(menuOpenSearch))
+        let searchItem = makeItem(title: "Search…", icon: .search, action: #selector(menuOpenSearch))
         Self.applyShortcutHint(settings.hotKey(for: .openSearch), to: searchItem)
         menu.addItem(searchItem)
 
         menu.addItem(.separator())
 
-        menu.addItem(makeItem(title: "Settings…", symbol: "gearshape", action: #selector(menuOpenSettings), keyEquivalent: ","))
+        menu.addItem(makeItem(title: "Settings…", icon: .settings, action: #selector(menuOpenSettings), keyEquivalent: ","))
 
         if let updateDesc = updateMenuDescriptorProvider?() {
-            let updateItem = makeItem(title: updateDesc.title, symbol: updateDesc.symbol, action: #selector(menuTriggerUpdate))
+            let updateItem = makeItem(title: updateDesc.title, icon: updateDesc.icon, action: #selector(menuTriggerUpdate))
             updateItem.isEnabled = updateDesc.isEnabled
             menu.addItem(updateItem)
         }
@@ -723,10 +780,10 @@ final class MenuBarManager: NSObject {
 
         isContextMenuOpen = true
         defer { isContextMenuOpen = false }
-        toggleItem.menu = menu
+        statusItem.menu = menu
         button.performClick(nil)
-        // Clear menu immediately so subsequent left clicks continue invoking handleToggleClick.
-        toggleItem.menu = nil
+        // Clear menu immediately so subsequent left clicks continue invoking click handlers.
+        statusItem.menu = nil
     }
 
     /// Shows the global hotkey next to a context menu item (display only; letters only).

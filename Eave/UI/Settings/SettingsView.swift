@@ -25,12 +25,12 @@ struct SettingsView: View {
 
         var id: String { rawValue }
 
-        var symbol: String {
+        var icon: KubaiIconName {
             switch self {
-            case .general: "gearshape"
-            case .menuBar: "menubar.rectangle"
-            case .notch: "macbook"
-            case .shortcuts: "command"
+            case .general: .settings
+            case .menuBar: .panelTop
+            case .notch: .laptop
+            case .shortcuts: .command
             }
         }
 
@@ -179,8 +179,7 @@ struct SettingsView: View {
                     Spacer(minLength: 2)
 
                     if !coordinator.permissions.hasAccessibility {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 9, weight: .medium))
+                        KubaiIconView(name: .arrowUpRight, size: 10.5, strokeWidth: 1.8)
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -218,8 +217,7 @@ struct SettingsView: View {
             }
         } label: {
             HStack(spacing: 9) {
-                Image(systemName: tab.symbol)
-                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
+                KubaiIconView(name: tab.icon, size: 14, strokeWidth: isSelected ? 1.85 : 1.65)
                     .foregroundStyle(isSelected ? .primary : .secondary)
                     .frame(width: 18, alignment: .center)
 
@@ -329,8 +327,7 @@ private struct RestoreDefaultsButton: View {
             }
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: restored ? "checkmark" : "arrow.counterclockwise")
-                    .font(.system(size: 10, weight: .medium))
+                KubaiIconView(name: restored ? .check : .rotateCcw, size: 11.5, strokeWidth: 1.8)
                 Text(restored ? "Restored" : title)
             }
         }
@@ -401,8 +398,7 @@ private struct GeneralSettingsTab: View {
 
             if coordinator.launchAtLogin.requiresApproval {
                 HStack(alignment: .center, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10.5))
+                    KubaiIconView(name: .triangleAlert, size: 12, strokeWidth: 1.8)
                         .foregroundStyle(.orange)
                     Text("Approval required in System Settings → General → Login Items.")
                         .font(.system(size: 11))
@@ -418,8 +414,7 @@ private struct GeneralSettingsTab: View {
                 .padding(.bottom, 10)
             } else if let error = coordinator.launchAtLogin.lastError {
                 HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10.5))
+                    KubaiIconView(name: .triangleAlert, size: 12, strokeWidth: 1.8)
                         .foregroundStyle(.orange)
                         .padding(.top, 1)
                     Text("Couldn't change login item: \(error)")
@@ -558,8 +553,7 @@ private struct GeneralSettingsTab: View {
                     } label: {
                         HStack(spacing: 4) {
                             Text("GitHub")
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 9, weight: .medium))
+                            KubaiIconView(name: .arrowUpRight, size: 10.5, strokeWidth: 1.8)
                         }
                     }
                     .buttonStyle(EaveSecondaryButtonStyle(compact: true))
@@ -574,8 +568,7 @@ private struct GeneralSettingsTab: View {
 
             if updateStatus.phase == .error, let err = updateStatus.error {
                 HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10.5))
+                    KubaiIconView(name: .triangleAlert, size: 12, strokeWidth: 1.8)
                         .foregroundStyle(.orange)
                         .padding(.top, 1)
                     Text(err)
@@ -661,8 +654,7 @@ private struct AppearanceThemeCard: View {
                     Spacer(minLength: 2)
 
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 12.5))
+                        KubaiIconView(name: .circleCheck, size: 13.5, strokeWidth: 1.85)
                             .foregroundStyle(selectedBorderColor)
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -1081,7 +1073,7 @@ private struct MenuBarSettingsTab: View {
         HStack(spacing: 0) {
             sectionDiagramSegment(
                 label: "Always-Hidden",
-                icons: ["gearshape", "bell.slash"],
+                icons: [.settings, .bellOff],
                 dimmed: true
             )
 
@@ -1093,7 +1085,7 @@ private struct MenuBarSettingsTab: View {
 
             sectionDiagramSegment(
                 label: "Hidden",
-                icons: ["bubble.left", "network", "cloud"],
+                icons: [.messageCircle, .globe, .cloud],
                 dimmed: false
             )
 
@@ -1105,7 +1097,7 @@ private struct MenuBarSettingsTab: View {
 
             sectionDiagramSegment(
                 label: "Visible",
-                icons: ["wifi", "battery.100percent"],
+                icons: [.wifi, .battery],
                 dimmed: false,
                 showEaveAnchor: true
             )
@@ -1125,15 +1117,14 @@ private struct MenuBarSettingsTab: View {
 
     private func sectionDiagramSegment(
         label: String,
-        icons: [String],
+        icons: [KubaiIconName],
         dimmed: Bool,
         showEaveAnchor: Bool = false
     ) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 6) {
-                ForEach(icons, id: \.self) { sym in
-                    Image(systemName: sym)
-                        .font(.system(size: 10.5, weight: .regular))
+                ForEach(icons, id: \.self) { icon in
+                    KubaiIconView(name: icon, size: 11.5, strokeWidth: 1.7)
                         .foregroundStyle(.primary.opacity(dimmed ? 0.30 : 0.78))
                 }
                 if showEaveAnchor {
@@ -1179,8 +1170,7 @@ private struct MenuBarSettingsTab: View {
                         .padding(.vertical, 2.5)
                         .background(Capsule().fill(EavePalette.pillFill(colorScheme)))
 
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .medium))
+                    KubaiIconView(name: .chevronRight, size: 11.5, strokeWidth: 1.8)
                         .foregroundStyle(.tertiary)
                         .rotationEffect(.degrees(showSpacingOptions ? 90 : 0))
                 }
@@ -1234,8 +1224,7 @@ private struct MenuBarSettingsTab: View {
                     } label: {
                         HStack(spacing: 5) {
                             if appliedFeedback {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 10, weight: .semibold))
+                                KubaiIconView(name: .check, size: 11, strokeWidth: 1.9)
                             }
                             Text(appliedFeedback ? "Applied" : "Apply")
                         }
@@ -1257,8 +1246,7 @@ private struct MenuBarSettingsTab: View {
                 .padding(.top, 2)
 
                 HStack(alignment: .top, spacing: 6) {
-                    Image(systemName: "info.circle")
-                        .font(.system(size: 10.5))
+                    KubaiIconView(name: .info, size: 12, strokeWidth: 1.75)
                         .foregroundStyle(.tertiary)
                         .padding(.top, 1)
                     Text("Third-party apps pick up new spacing after relaunching; built-in macOS items require signing out.")
@@ -1274,7 +1262,7 @@ private struct MenuBarSettingsTab: View {
     }
 
     private var menuBarSpacingPreview: some View {
-        let previewSymbols = ["bubble.left", "cloud", "network", "wifi", "battery.100percent"]
+        let previewIcons: [KubaiIconName] = [.messageCircle, .cloud, .globe, .wifi, .battery]
         return HStack {
             Text("Menu Bar")
                 .font(.system(size: 10.5, weight: .medium))
@@ -1283,9 +1271,8 @@ private struct MenuBarSettingsTab: View {
             Spacer()
 
             HStack(spacing: max(2, spacingValue * 0.65)) {
-                ForEach(Array(previewSymbols.enumerated()), id: \.offset) { index, sym in
-                    Image(systemName: sym)
-                        .font(.system(size: 11.5, weight: .regular))
+                ForEach(Array(previewIcons.enumerated()), id: \.offset) { index, icon in
+                    KubaiIconView(name: icon, size: 12.5, strokeWidth: 1.7)
                         .foregroundStyle(.primary.opacity(index == 2 ? 0.95 : 0.65))
                         .padding(.horizontal, max(2, paddingValue * 0.5))
                         .padding(.vertical, 3.5)
@@ -1356,8 +1343,7 @@ private struct DisplayStyleCard: View {
                     Spacer(minLength: 2)
 
                     if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 13))
+                        KubaiIconView(name: .circleCheck, size: 14, strokeWidth: 1.85)
                             .foregroundStyle(selectedBorderColor)
                             .transition(.scale.combined(with: .opacity))
                     }
@@ -1590,16 +1576,13 @@ private struct NotchSettingsTab: View {
                 Group {
                     switch previewStyle {
                     case .dot:
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 9, weight: .medium))
+                        KubaiIconView(name: .circleCheck, size: 10.5, strokeWidth: 1.8)
                             .foregroundStyle(.white.opacity(0.88))
                     case .badge:
-                        Image(systemName: "bell.fill")
-                            .font(.system(size: 8.5, weight: .medium))
+                        KubaiIconView(name: .bell, size: 10, strokeWidth: 1.8)
                             .foregroundStyle(.white.opacity(0.88))
                     case .wave:
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 9, weight: .medium))
+                        KubaiIconView(name: .sparkle, size: 10.5, strokeWidth: 1.8)
                             .foregroundStyle(.white.opacity(0.92))
                     }
                 }
@@ -1714,8 +1697,7 @@ private struct NotchSettingsTab: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                            .font(.system(size: 9.5, weight: .medium))
+                        KubaiIconView(name: .plus, size: 11, strokeWidth: 1.85)
                         Text("Add App")
                     }
                 }
@@ -1752,8 +1734,7 @@ private struct NotchSettingsTab: View {
                             newBundleID = ""
                         }
                     } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 9.5, weight: .medium))
+                        KubaiIconView(name: .x, size: 11, strokeWidth: 1.85)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
@@ -1834,8 +1815,7 @@ private struct NotchSettingsTab: View {
                             showBridgeDetails.toggle()
                         }
                     } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .medium))
+                        KubaiIconView(name: .chevronRight, size: 11.5, strokeWidth: 1.8)
                             .foregroundStyle(.tertiary)
                             .rotationEffect(.degrees(showBridgeDetails ? 90 : 0))
                             .frame(width: 18, height: 18)
@@ -1939,8 +1919,7 @@ private struct NotchSettingsTab: View {
     private func copyButton(isCopied: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 9.5, weight: .medium))
+                KubaiIconView(name: isCopied ? .check : .copy, size: 11, strokeWidth: 1.8)
                 Text(isCopied ? "Copied" : "Copy")
                     .font(.system(size: 10.5, weight: .medium))
             }
@@ -1996,7 +1975,7 @@ private struct WatchedAppRow: View {
                     .interpolation(.high)
                     .frame(width: 22, height: 22)
             } else {
-                Image(systemName: "app")
+                KubaiIconView(name: .appWindow, size: 16, strokeWidth: 1.7)
                     .frame(width: 22, height: 22)
                     .foregroundStyle(.secondary)
             }
@@ -2017,8 +1996,7 @@ private struct WatchedAppRow: View {
             Button(role: .destructive) {
                 onRemove()
             } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 9.5, weight: .medium))
+                KubaiIconView(name: .x, size: 11, strokeWidth: 1.85)
                     .foregroundStyle(isHovered ? .primary : .tertiary)
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(Color.primary.opacity(isHovered ? 0.08 : 0.0)))

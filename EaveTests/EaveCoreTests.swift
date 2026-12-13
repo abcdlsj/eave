@@ -1288,4 +1288,15 @@ final class EaveCoreTests: XCTestCase {
 
         window.close()
     }
+
+    @MainActor
+    func testAllKubaiIconsRenderCleanly() {
+        XCTAssertGreaterThanOrEqual(KubaiIconName.allCases.count, 40)
+        for icon in KubaiIconName.allCases {
+            XCTAssertFalse(icon.primitives.isEmpty, "Icon \(icon.rawValue) has no primitives")
+            let image = KubaiIcon.image(icon, size: 16, strokeWidth: 1.75)
+            XCTAssertEqual(image.size, NSSize(width: 16, height: 16))
+            XCTAssertTrue(image.isTemplate)
+        }
+    }
 }

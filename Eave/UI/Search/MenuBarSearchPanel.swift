@@ -278,8 +278,7 @@ struct MenuBarSearchView: View {
         VStack(spacing: 0) {
             // Search input header
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
+                KubaiIconView(name: .search, size: 16, strokeWidth: 1.8)
                     .foregroundStyle(controller.query.isEmpty ? .secondary : .primary)
 
                 TextField("Search menu bar items…", text: $controller.query)
@@ -303,8 +302,7 @@ struct MenuBarSearchView: View {
                             controller.query = ""
                         }
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
+                        KubaiIconView(name: .circleX, size: 14.5, strokeWidth: 1.75)
                             .foregroundStyle(.secondary.opacity(0.75))
                     }
                     .buttonStyle(EaveTactileButtonStyle(pressedScale: 0.86))
@@ -334,8 +332,7 @@ struct MenuBarSearchView: View {
             let items = controller.filteredItems
             if items.isEmpty {
                 VStack(spacing: 8) {
-                    Image(systemName: controller.query.isEmpty ? "rectangle.topthird.inset.filled" : "magnifyingglass")
-                        .font(.system(size: 20, weight: .regular))
+                    KubaiIconView(name: controller.query.isEmpty ? .panelTop : .search, size: 22, strokeWidth: 1.65)
                         .foregroundStyle(.tertiary)
                     Text(controller.query.isEmpty ? "No matching menu bar items" : "No matches for \"\(controller.query)\"")
                         .font(.system(size: 13, weight: .medium))
@@ -556,9 +553,14 @@ private struct SearchItemRow: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color.primary.opacity(0.065))
-                Image(systemName: resolved.symbolName ?? "menubar.rectangle")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.8))
+                if let symbolName = resolved.symbolName {
+                    Image(systemName: symbolName)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.8))
+                } else {
+                    KubaiIconView(name: .panelTop, size: 14, strokeWidth: 1.75)
+                        .foregroundStyle(.primary.opacity(0.8))
+                }
             }
         }
     }

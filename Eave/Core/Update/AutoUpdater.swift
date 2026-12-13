@@ -128,7 +128,7 @@ final class AutoUpdater {
 
     struct UpdateMenuDescriptor: Equatable, Sendable {
         let title: String
-        let symbol: String
+        let icon: KubaiIconName
         let isEnabled: Bool
     }
 
@@ -333,35 +333,35 @@ final class AutoUpdater {
             return nil
         case .available:
             let title = status.canApply ? "Update \(verLabel)…" : "Download \(verLabel)…"
-            return UpdateMenuDescriptor(title: title, symbol: "arrow.down.circle", isEnabled: true)
+            return UpdateMenuDescriptor(title: title, icon: .circleArrowDown, isEnabled: true)
         case .downloading:
             return UpdateMenuDescriptor(
                 title: "Downloading… \(status.progress)%",
-                symbol: "arrow.down.circle",
+                icon: .circleArrowDown,
                 isEnabled: false
             )
         case .verifying:
             return UpdateMenuDescriptor(
                 title: "Verifying…",
-                symbol: "checkmark.shield",
+                icon: .shieldCheck,
                 isEnabled: false
             )
         case .readyToRestart:
             return UpdateMenuDescriptor(
                 title: "Restart (\(verLabel))",
-                symbol: "arrow.clockwise.circle",
+                icon: .rotateCw,
                 isEnabled: true
             )
         case .installing:
             return UpdateMenuDescriptor(
                 title: "Installing…",
-                symbol: "arrow.clockwise.circle",
+                icon: .rotateCw,
                 isEnabled: false
             )
         case .error:
             return UpdateMenuDescriptor(
                 title: "Retry Update",
-                symbol: "exclamationmark.circle",
+                icon: .circleAlert,
                 isEnabled: true
             )
         }

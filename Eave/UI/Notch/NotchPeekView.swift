@@ -123,9 +123,13 @@ struct NotchPeekView: View {
                     .antialiased(true)
                     .aspectRatio(contentMode: .fit)
                     .frame(width: 17, height: 17)
-            } else {
-                Image(systemName: resolved.symbolName ?? "bell.fill")
+            } else if let symbolName = resolved.symbolName {
+                Image(systemName: symbolName)
                     .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(isHovered ? 1.0 : 0.90))
+                    .frame(width: 17, height: 17)
+            } else {
+                KubaiIconView(name: .bell, size: 13.5, strokeWidth: 1.8)
                     .foregroundStyle(.white.opacity(isHovered ? 1.0 : 0.90))
                     .frame(width: 17, height: 17)
             }

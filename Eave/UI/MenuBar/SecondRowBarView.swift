@@ -241,8 +241,7 @@ struct SecondRowBarView: View {
             SecondRowSkeletonView()
         } else if controller.items.isEmpty && controller.needsAccessibilityPermission {
             HStack(spacing: 10) {
-                Image(systemName: "lock.shield")
-                    .font(.system(size: 12, weight: .medium))
+                KubaiIconView(name: .shieldLock, size: 13.5, strokeWidth: 1.75)
                     .foregroundStyle(.secondary)
                 Text("Grant Accessibility to list hidden items")
                     .font(.system(size: 11))
@@ -515,9 +514,14 @@ private struct SecondRowItemTile: View {
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(Color.primary.opacity(0.08))
                     .frame(width: 26, height: 26)
-                Image(systemName: symbolName ?? "menubar.rectangle")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.80))
+                if let symbolName {
+                    Image(systemName: symbolName)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary.opacity(0.80))
+                } else {
+                    KubaiIconView(name: .panelTop, size: 13.5, strokeWidth: 1.75)
+                        .foregroundStyle(.primary.opacity(0.80))
+                }
             }
         }
     }
