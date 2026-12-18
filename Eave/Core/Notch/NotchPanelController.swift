@@ -16,7 +16,9 @@ final class NotchPanel: NSPanel {
         )
         // Float above the menu bar / status window layer without interrupting active apps.
         level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 2)
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        // Deliberately omit `.stationary`: combining `.stationary` with `.canJoinAllSpaces` on an
+        // ordered-out NSPanel can cause SkyLight to pin its CGWindowID to a stale Space across sleep/wake.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false
