@@ -1203,6 +1203,49 @@ final class EaveCoreTests: XCTestCase {
         XCTAssertEqual(byBundle["com.kyome.RunCat"], .visible)
     }
 
+    /// Without Screen Recording every window name is empty (live capture from a MacBook + external display).
+    /// The external band's separators must be mapped from Eave's own primary separators, so AX items reported
+    /// on the external menu bar are still classified as hidden.
+    func testSecondaryDisplayWithoutWindowNamesMapsPrimarySeparators() {
+        let cc: pid_t = 50
+        let frames: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (-10637, -719, 5004, 30), (-5368, -719, 5004, 30), (-5633, -719, 26, 30), (-5468, -719, 26, 30),
+            (-248, -719, 32, 30), (-184, -719, 26, 30), (-128, -719, 128, 30),
+            (-9123, 0, 5004, 33), (-3854, 0, 5004, 33), (-4119, 0, 26, 33), (1330, 0, 26, 33), (1386, 0, 128, 33)
+        ]
+        let windows = frames.enumerated().map { idx, f in
+            MenuBarItemScanner.RawStatusWindow(
+                windowID: CGWindowID(idx + 1), pid: cc, ownerName: "Control Center", windowName: "",
+                bounds: CGRect(x: f.0, y: f.1, width: f.2, height: f.3), isOnScreen: f.1 == 0
+            )
+        }
+        // Eave's own status item windows sit on the primary display.
+        let seps = MenuBarItemScanner.extractBandSeparators(
+            from: windows,
+            controlCenterPIDs: [cc],
+            primaryHiddenSeparatorX: 1150,
+            primaryAlwaysHiddenSeparatorX: -4119
+        )
+        let external = seps.first { $0.minY == -719 }
+        XCTAssertEqual(external?.hiddenMaxX, -364)
+        XCTAssertEqual(external?.alwaysHiddenMaxX, -5633)
+
+        func section(_ frame: CGRect) -> MenuBarSection {
+            let r = MenuBarItemScanner.resolveSeparators(
+                for: frame, bandSeparators: seps,
+                fallbackHiddenSeparatorX: 1150, fallbackAlwaysHiddenSeparatorX: -4119
+            )
+            return MenuBarSearchEngine.classifySection(itemMidX: frame.midX, hiddenSeparatorX: r.hiddenX, alwaysHiddenSeparatorX: r.alwaysHiddenX)
+        }
+        // AX frames on the external menu bar (button height slightly smaller than the bar).
+        XCTAssertEqual(section(CGRect(x: -5468, y: -719, width: 26, height: 24)), .hidden)
+        XCTAssertEqual(section(CGRect(x: -10657, y: -719, width: 20, height: 24)), .alwaysHidden)
+        XCTAssertEqual(section(CGRect(x: -248, y: -719, width: 32, height: 24)), .visible)
+        // Primary display is unchanged.
+        XCTAssertEqual(section(CGRect(x: -4006, y: 0, width: 26, height: 24)), .hidden)
+        XCTAssertEqual(section(CGRect(x: 1266, y: 0, width: 32, height: 24)), .visible)
+    }
+
     /// Hidden section expanded while `◦` stays collapsed: the single spacer is `◦`, and `•` is the narrow window right of it.
     func testSecondaryDisplayExpandedHiddenWithCollapsedAlwaysHidden() {
         let cc: pid_t = 50

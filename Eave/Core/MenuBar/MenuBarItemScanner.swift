@@ -449,7 +449,9 @@ final class MenuBarItemScanner {
         let bandSeparators = extractBandSeparators(
             from: rawWindows,
             ownBundleID: ownBundleID,
-            controlCenterPIDs: controlCenterPIDs
+            controlCenterPIDs: controlCenterPIDs,
+            primaryHiddenSeparatorX: hiddenSeparatorX,
+            primaryAlwaysHiddenSeparatorX: alwaysHiddenSeparatorX
         )
 
         let windowItems = parseStatusWindows(
@@ -563,7 +565,9 @@ final class MenuBarItemScanner {
     nonisolated static func extractBandSeparators(
         from rawWindows: [RawStatusWindow],
         ownBundleID: String = "com.abcdlsj.eave",
-        controlCenterPIDs: Set<pid_t> = []
+        controlCenterPIDs: Set<pid_t> = [],
+        primaryHiddenSeparatorX: CGFloat? = nil,
+        primaryAlwaysHiddenSeparatorX: CGFloat? = nil
     ) -> [BandSeparator] {
         let lowerOwnBundle = ownBundleID.lowercased()
         var bandSeparators: [BandSeparator] = []
@@ -659,6 +663,41 @@ final class MenuBarItemScanner {
             }
         }
 
+        // Without Screen Recording, WindowServer hides every window name, so none of the passes above find a
+        // separator on secondary displays. macOS mirrors the same status items on every menu bar, so map the
+        // primary display's separators (from Eave's own status item windows) onto each other band by the
+        // offset between the bands' right edges.
+        if let primaryHiddenSeparatorX {
+            var bands: [(minY: CGFloat, height: CGFloat, maxX: CGFloat)] = []
+            for win in rawWindows {
+                let isControlCenter = controlCenterPIDs.contains(win.pid) || isControlCenterOwnerName(win.ownerName)
+                guard isControlCenter,
+                      !(win.bounds.minX == 0 && win.bounds.minY == 0),
+                      win.bounds.height >= 8, win.bounds.height <= 60 else { continue }
+                if let idx = bands.firstIndex(where: { sameBand(($0.minY, $0.height), (win.bounds.minY, win.bounds.height)) }) {
+                    bands[idx].maxX = max(bands[idx].maxX, win.bounds.maxX)
+                } else {
+                    bands.append((win.bounds.minY, win.bounds.height, win.bounds.maxX))
+                }
+            }
+            if let primary = bands.first(where: { abs($0.minY) <= 12 }) {
+                for band in bands where abs(band.minY) > 12 {
+                    let covered = bandSeparators.contains { sameBand(($0.minY, $0.height), (band.minY, band.height)) }
+                    guard !covered else { continue }
+                    let offset = band.maxX - primary.maxX
+                    bandSeparators.append(
+                        BandSeparator(
+                            minY: band.minY,
+                            height: band.height,
+                            hiddenMaxX: primaryHiddenSeparatorX + offset,
+                            alwaysHiddenMaxX: primaryAlwaysHiddenSeparatorX.map { $0 + offset },
+                            isCollapsed: false
+                        )
+                    )
+                }
+            }
+        }
+
         return bandSeparators
     }
 
@@ -731,7 +770,9 @@ final class MenuBarItemScanner {
         let bandSeparators = extractBandSeparators(
             from: rawWindows,
             ownBundleID: ownBundleID,
-            controlCenterPIDs: controlCenterPIDs
+            controlCenterPIDs: controlCenterPIDs,
+            primaryHiddenSeparatorX: hiddenSeparatorX,
+            primaryAlwaysHiddenSeparatorX: alwaysHiddenSeparatorX
         )
 
         // Prioritize on-screen proxy windows first so multi-monitor deduplication picks the active display copy.
