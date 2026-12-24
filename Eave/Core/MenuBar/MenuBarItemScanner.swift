@@ -588,43 +588,74 @@ final class MenuBarItemScanner {
             }?.maxX
         }
 
-        for candidate in eaveBandWindows {
-            if candidate.name == "eave.control.hidden" || candidate.bounds.width >= 200 {
-                bandSeparators.append(
-                    BandSeparator(
-                        minY: candidate.minY,
-                        height: candidate.height,
-                        hiddenMaxX: candidate.bounds.maxX,
-                        alwaysHiddenMaxX: matchingAlwaysHiddenMaxX(minY: candidate.minY, height: candidate.height),
-                        isCollapsed: candidate.bounds.width >= 200
-                    )
+        func sameBand(_ a: (minY: CGFloat, height: CGFloat), _ b: (minY: CGFloat, height: CGFloat)) -> Bool {
+            abs(a.minY - b.minY) <= 4 && abs(a.height - b.height) <= 4
+        }
+
+        // Primary display: separators carry explicit autosave names.
+        for candidate in eaveBandWindows where candidate.name == "eave.control.hidden" {
+            bandSeparators.append(
+                BandSeparator(
+                    minY: candidate.minY,
+                    height: candidate.height,
+                    hiddenMaxX: candidate.bounds.maxX,
+                    alwaysHiddenMaxX: matchingAlwaysHiddenMaxX(minY: candidate.minY, height: candidate.height),
+                    isCollapsed: candidate.bounds.width >= 200
                 )
+            )
+        }
+
+        // Secondary displays: every Eave window (toggle, `•`, `◦`) is named with `ownBundleID`, so the
+        // separators have to be told apart by position. A collapsed separator is a wide (>= 200pt) spacer;
+        // the always-hidden `◦` always sits left of the hidden `•`.
+        let alwaysHiddenEnabled = !alwaysHiddenBands.isEmpty
+        var unnamedBands: [[(minY: CGFloat, height: CGFloat, bounds: CGRect, name: String)]] = []
+        for candidate in eaveBandWindows where candidate.name == lowerOwnBundle {
+            let key = (minY: candidate.minY, height: candidate.height)
+            if bandSeparators.contains(where: { sameBand(($0.minY, $0.height), key) }) { continue }
+            if let idx = unnamedBands.firstIndex(where: { sameBand(($0[0].minY, $0[0].height), key) }) {
+                unnamedBands[idx].append(candidate)
+            } else {
+                unnamedBands.append([candidate])
             }
         }
 
-        // When expanded, Eave's hidden separator on secondary displays is a small (< 200pt) window
-        // named with `ownBundleID` to the left of Eave's toggle item on the same display band.
-        for candidate in eaveBandWindows where candidate.name == lowerOwnBundle && candidate.bounds.width < 200 {
-            let hasBandSep = bandSeparators.contains {
-                abs($0.minY - candidate.minY) <= 4 && abs($0.height - candidate.height) <= 4
+        for band in unnamedBands {
+            let ordered = band.sorted { $0.bounds.minX < $1.bounds.minX }
+            let wide = ordered.filter { $0.bounds.width >= 200 }
+            let narrow = ordered.filter { $0.bounds.width < 200 }
+            let ref = ordered[0]
+
+            var hidden: (maxX: CGFloat, collapsed: Bool)?
+            var alwaysHiddenMaxX: CGFloat?
+
+            if alwaysHiddenEnabled && wide.count >= 2 {
+                // Both sections collapsed: leftmost spacer is `◦`, rightmost is `•`.
+                alwaysHiddenMaxX = wide.first!.bounds.maxX
+                hidden = (wide.last!.bounds.maxX, true)
+            } else if alwaysHiddenEnabled && wide.count == 1 {
+                // Hidden section expanded: the only spacer is `◦`; `•` is the leftmost narrow window right of it.
+                alwaysHiddenMaxX = wide[0].bounds.maxX
+                let rightOfAlways = narrow.filter { $0.bounds.minX >= wide[0].bounds.maxX - 1 }
+                if rightOfAlways.count >= 2, let sep = rightOfAlways.first {
+                    hidden = (sep.bounds.maxX, false)
+                }
+            } else if let spacer = wide.last {
+                hidden = (spacer.bounds.maxX, true)
+            } else if narrow.count >= 2 {
+                hidden = (narrow[0].bounds.maxX, false)
             }
-            if !hasBandSep {
-                let peers = eaveBandWindows.filter {
-                    $0.name == lowerOwnBundle
-                        && abs($0.minY - candidate.minY) <= 4
-                        && abs($0.height - candidate.height) <= 4
-                }
-                if peers.count >= 2, let leftmost = peers.min(by: { $0.bounds.minX < $1.bounds.minX }) {
-                    bandSeparators.append(
-                        BandSeparator(
-                            minY: leftmost.minY,
-                            height: leftmost.height,
-                            hiddenMaxX: leftmost.bounds.maxX,
-                            alwaysHiddenMaxX: matchingAlwaysHiddenMaxX(minY: leftmost.minY, height: leftmost.height),
-                            isCollapsed: false
-                        )
+
+            if let hidden {
+                bandSeparators.append(
+                    BandSeparator(
+                        minY: ref.minY,
+                        height: ref.height,
+                        hiddenMaxX: hidden.maxX,
+                        alwaysHiddenMaxX: alwaysHiddenMaxX,
+                        isCollapsed: hidden.collapsed
                     )
-                }
+                )
             }
         }
 

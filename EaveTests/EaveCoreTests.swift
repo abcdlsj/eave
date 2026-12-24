@@ -1151,6 +1151,78 @@ final class EaveCoreTests: XCTestCase {
         XCTAssertEqual(byBundle["com.example.visible"]?.section, .visible)
     }
 
+    /// Real macOS 26 layout with the always-hidden section on: the external display's `•` and `◦` spacers are
+    /// both named with the bundle ID, so they must be told apart by position (leftmost = `◦`).
+    func testSecondaryDisplayDistinguishesHiddenAndAlwaysHiddenSpacers() {
+        let apps: [MenuBarItemScanner.RunningAppSnapshot] = [
+            .init(pid: 201, bundleIdentifier: "com.sangfor.tray", appName: "aTrust", isAccessory: true),
+            .init(pid: 202, bundleIdentifier: "com.tencent.xinWeChat", appName: "WeChat", isAccessory: true),
+            .init(pid: 203, bundleIdentifier: "com.abcdlsj.gauge", appName: "Gauge", isAccessory: true),
+            .init(pid: 204, bundleIdentifier: "com.kyome.RunCat", appName: "RunCat", isAccessory: true)
+        ]
+        let cc: pid_t = 50
+        func w(_ id: CGWindowID, _ name: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ h: CGFloat, _ on: Bool) -> MenuBarItemScanner.RawStatusWindow {
+            .init(windowID: id, pid: cc, ownerName: "Control Center", windowName: name, bounds: CGRect(x: x, y: y, width: width, height: h), isOnScreen: on)
+        }
+        let windows = [
+            // External display (minY -719): every Eave window is named with the bundle ID.
+            w(1, "com.abcdlsj.eave", -10637, -719, 5004, 30, false),
+            w(2, "com.abcdlsj.eave", -5368, -719, 5004, 30, false),
+            w(3, "com.abcdlsj.eave", -184, -719, 26, 30, true),
+            w(4, "com.sangfor.tray", -10657, -719, 20, 30, false),
+            w(5, "com.tencent.xinWeChat", -5468, -719, 26, 30, false),
+            w(6, "com.abcdlsj.gauge", -5394, -719, 26, 30, false),
+            w(7, "com.kyome.RunCat", -248, -719, 32, 30, true),
+            // Primary display: named separators, anonymous item proxies.
+            w(8, "eave.control.alwaysHidden", -9123, 0, 5004, 33, false),
+            w(9, "eave.control.hidden", -3854, 0, 5004, 33, false),
+            w(10, "eave.control.toggle", 1330, 0, 26, 33, true)
+        ]
+
+        let seps = MenuBarItemScanner.extractBandSeparators(from: windows, controlCenterPIDs: [cc])
+        let external = seps.first { $0.minY == -719 }
+        XCTAssertEqual(external?.hiddenMaxX, -364)
+        XCTAssertEqual(external?.alwaysHiddenMaxX, -5633)
+
+        let parsed = MenuBarItemScanner.parseStatusWindows(
+            windows,
+            runningApps: apps,
+            menuBarHeight: 33,
+            hiddenSeparatorX: nil,
+            excludingWindowIDs: [],
+            ownPID: 999,
+            controlCenterPIDs: [cc],
+            excludedSystemPIDs: [cc]
+        )
+        let byBundle = Dictionary(uniqueKeysWithValues: parsed.compactMap { item in
+            item.bundleIdentifier.map { ($0, item.section) }
+        })
+        XCTAssertEqual(byBundle["com.sangfor.tray"], .alwaysHidden)
+        XCTAssertEqual(byBundle["com.tencent.xinWeChat"], .hidden)
+        XCTAssertEqual(byBundle["com.abcdlsj.gauge"], .hidden)
+        XCTAssertEqual(byBundle["com.kyome.RunCat"], .visible)
+    }
+
+    /// Hidden section expanded while `◦` stays collapsed: the single spacer is `◦`, and `•` is the narrow window right of it.
+    func testSecondaryDisplayExpandedHiddenWithCollapsedAlwaysHidden() {
+        let cc: pid_t = 50
+        func w(_ id: CGWindowID, _ name: String, _ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ h: CGFloat) -> MenuBarItemScanner.RawStatusWindow {
+            .init(windowID: id, pid: cc, ownerName: "Control Center", windowName: name, bounds: CGRect(x: x, y: y, width: width, height: h), isOnScreen: true)
+        }
+        let windows = [
+            w(1, "com.abcdlsj.eave", -5637, -719, 5004, 30),
+            w(2, "com.abcdlsj.eave", -500, -719, 12, 30),
+            w(3, "com.abcdlsj.eave", -184, -719, 26, 30),
+            w(4, "eave.control.alwaysHidden", -9123, 0, 5004, 33),
+            w(5, "eave.control.hidden", 900, 0, 12, 33)
+        ]
+        let external = MenuBarItemScanner.extractBandSeparators(from: windows, controlCenterPIDs: [cc])
+            .first { $0.minY == -719 }
+        XCTAssertEqual(external?.alwaysHiddenMaxX, -633)
+        XCTAssertEqual(external?.hiddenMaxX, -488)
+        XCTAssertEqual(external?.isCollapsed, false)
+    }
+
     @MainActor
     func testClickDisplayModeAndAlwaysHiddenSettingsPersistence() {
         let suiteName = "com.abcdlsj.eave.tests.\(UUID().uuidString)"
